@@ -12,16 +12,20 @@
         {
           "id": "Qwen3.8-27B-GSQ-RCO",
           "name": "Qwen 3.8 27B",
-          "input": ["text"],
+          "input": [
+            "text"
+          ],
           "contextWindow": 102400,
-	  "maxTokens": 8192
+          "maxTokens": 8192
         },
         {
           "id": "Dory1.0-4B-Q5_K_M",
           "name": "Dory1.0-4B-Q5_K_M",
-          "input": ["text"],
+          "input": [
+            "text"
+          ],
           "contextWindow": 262144,
-	  "maxTokens": 8192
+          "maxTokens": 8192
         }
       ]
     }

@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y \
     git \
     ripgrep \
     fd-find \
+    curl \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
