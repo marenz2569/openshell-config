@@ -4,7 +4,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 ## Mental model
 
-- **Image (immutable):** the Dockerfile copies only `rechenknecht-models.json` — never workspace files.
+- **Image (immutable):** the Dockerfile copies only `rechenknecht-models.json` (and a non-secret `ssh.config`) — never workspace files or key material.
 - **Workspace (`/work`):** a host-backed directory declared at sandbox creation; survives image rebuilds and restarts (ADR-001).
 - **RSA-4096 SSH key:** generated once at sandbox creation, never baked into the image, exposed as `/work/id_rsa` (ADR-002).
 - The policy (`policy.yaml`) and provider profile (`provider-rechenknecht.yaml`) are repo-level config, deliberately not copied into the image.
@@ -16,7 +16,14 @@ Starting the openshell performs **all** steps automatically — build the image,
 1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions `$HOME/openshell-context/<sandbox-name>`, creates the sandbox and generates the key in `/work`.
 2. Register the public key printed by the script on the remote (e.g. GitHub) — the one human step, since the key cannot be registered by hand automatically.
 3. Push from `/work`:
-   `ssh -i /work/id_rsa git@github.com 'git push origin master'`
+   `ssh git@github.com 'git push origin master'` — no `-i` needed: `/home/pi/.ssh/config` (baked into the image, and created automatically by `generate-ssh-key.sh` on first provisioning) points github.com at the workspace key.
+
+## Automatic key wiring
+
+- `ssh.config` (baked into the image as `/home/pi/.ssh/config`) — non-secret pointer, github.com → `/work/id_rsa`, `IdentitiesOnly yes`.
+- Fresh sandboxes get the config automatically on every boot.
+- `generate-ssh-key.sh` also writes the same config if the home directory is bare (e.g. hand-built sandboxes), and never overwrites an existing one.
+- The key itself is never baked into the image; the config is non-secret and survives rebuilds.
 
 ## Rebuild / restart
 
