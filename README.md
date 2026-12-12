@@ -20,7 +20,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 ## Rebuild / restart
 
-`docker build -t openshell-config .` — the workspace is unaffected: it is not part of the image, and the named volume (host path) is reused at the next sandbox creation.
+`docker build -t openshell-config .` — the workspace is unaffected: it is not part of the image, and the host path is reused (bind-mounted) at the next sandbox creation.
 
 ## Deleting a sandbox
 
