@@ -21,13 +21,23 @@
 
 set -euo pipefail
 
-SANDBOX_NAME="${1:-default}"
+SANDBOX_NAME="${1:-${SANDBOX_NAME:-default}}"
+
+# Validate the sandbox name before touching anything — keep the name well-formed
+# so the safety step and the sandbox reference stay well-formed.
+if [[ ! "$SANDBOX_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "error: invalid sandbox name '$SANDBOX_NAME' (allowed: A-Z a-z 0-9 . _ -)" >&2
+  exit 2
+fi
 
 echo "==> Removing any running container with the same name ($SANDBOX_NAME) first..."
 # Delete a running container whose name matches the sandbox name. This is a
 # safety step so `openshell sandbox delete` has nothing orphaned to clean up.
-# It is best-effort: if no such container is running, the command is a no-op.
-docker rm -f "$SANDBOX_NAME" 2>/dev/null || true
+# It is best-effort: if docker is unavailable or no such container is running,
+# the command is a no-op.
+if command -v docker >/dev/null 2>&1; then
+  docker rm -f "$SANDBOX_NAME" 2>/dev/null || true
+fi
 
 echo "==> Deleting sandbox $SANDBOX_NAME via OpenShell"
 openshell sandbox delete "$SANDBOX_NAME"
