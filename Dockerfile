@@ -17,7 +17,12 @@ RUN ln -s "$(command -v fdfind)" /usr/local/bin/fd
 
 RUN npm install -g @earendil-works/pi-coding-agent
 
-RUN usermod --shell /bin/bash node
+# node's passwd home must match /home/pi so that OpenSSH resolves ~ to the
+# correct directory (OpenSSH does not honor HOME) and picks up the baked
+# /home/pi/.ssh/config (github.com IdentityFile) and known_hosts.
+RUN mkdir -p /home/pi
+RUN usermod --shell /bin/bash node \
+    && usermod -d /home/pi node
 
 RUN mkdir -p /home/pi/.pi/agent /home/pi/.ssh /work
 RUN chmod 755 /home/pi/ /home/pi/.pi/ /home/pi/.pi/agent /work
