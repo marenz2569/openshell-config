@@ -29,7 +29,7 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 IMAGE_NAME="${OPENSHELL_IMAGE:-openshell-config}"
-WORKSPACE_ROOT="${WORKSPACE_ROOT:-~/openshell-context}"
+WORKSPACE_ROOT="${WORKSPACE_ROOT:-$HOME/openshell-context}"
 SANDBOX_NAME="${1:-default}"
 
 echo "==> 1. Building runtime image: $IMAGE_NAME"
