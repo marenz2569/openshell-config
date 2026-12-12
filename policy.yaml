@@ -15,6 +15,18 @@ filesystem_policy:
 landlock:
   compatibility: best_effort
 network_policies:
+
+  github_ssh:
+    name: github-ssh
+    endpoints:
+      - host: github.com
+        port: 22
+        protocol: ssh
+        enforcement: enforce
+    binaries:
+      - path: /usr/bin/ssh
+      - path: /usr/bin/git
+
   github_ssh_over_https:
     name: github-ssh-over-https
     endpoints:
