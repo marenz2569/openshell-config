@@ -2,6 +2,7 @@ FROM node:lts-trixie
 
 RUN apt-get update && apt-get install -y \
     bash \
+    ssh \
     git \
     ripgrep \
     fd-find \
