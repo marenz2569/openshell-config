@@ -27,10 +27,10 @@ set -euo pipefail
 WORK="${WORK:-/work}"
 ID="${ID_RSA:-id_rsa}"
 
-# Ensure the workspace directory exists.
-if [ ! -d "$WORK/.ssh" ]; then
-  mkdir -p "$WORK/.ssh"
-fi
+# Ensure the workspace directory exists, then lock the .ssh directory down:
+# a private key lives in it and the directory must not be group/world readable.
+mkdir -p "$WORK/.ssh"
+chmod 700 "$WORK/.ssh"
 
 KEY_FILE="$WORK/.ssh/${ID}"
 SYMLINK_NAME="$WORK/${ID}"
@@ -43,6 +43,14 @@ if [ ! -f "$KEY_FILE" ]; then
 else
   echo "==> Key already present at $KEY_FILE; reusing existing key"
 fi
+
+# The public key must exist for the create script to print it for manual
+# registration. Add a missing one by deriving it from the private key.
+if [ ! -f "$WORK/.ssh/${ID}.pub" ]; then
+  echo "==> Public key missing — deriving it from the private key"
+  ssh-keygen -y -P "" -f "$KEY_FILE" > "$WORK/.ssh/${ID}.pub"
+fi
+chmod 644 "$WORK/.ssh/${ID}.pub"
 
 # Expose the private key in /work through a symlink. Use a relative target so
 # the symlink resolves inside the sandbox (where the workspace is mounted) as

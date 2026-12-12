@@ -14,9 +14,14 @@
 # One command starts an openshell — every step happens automatically:
 #   (1) build the image
 #   (2) provision the persistent host workspace
-#   (3) create the sandbox declaring the workspace
+#   (3) create the sandbox (detached, no interactive session)
 #   (4) generate the SSH key in the workspace (idempotent)
 #   (5) print the public key for manual registration on the remote
+# The sandbox is created with `--detach`: without it `openshell sandbox create`
+# would attach to an interactive shell (the default main process) and block
+# the rest of the script, so the key would never be provisioned and the public
+# key never printed. A trivial `sleep infinity` main process keeps the sandbox
+# running in the background (with `--restart-policy always`).
 # No token is used or stored anywhere, and no network access is needed
 # beyond the sandbox creation itself. The one remaining (human) step is
 # registering the printed public key on the remote.
@@ -41,7 +46,14 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 IMAGE_NAME="${OPENSHELL_IMAGE:-openshell-config}"
 WORKSPACE_ROOT="${WORKSPACE_ROOT:-$HOME/openshell-context}"
-SANDBOX_NAME="${1:-default}"
+SANDBOX_NAME="${1:-${SANDBOX_NAME:-default}}"
+
+# Validate the sandbox name before touching anything — keep the workspace path
+# and the `--name` flag well-formed and easy to clean up later.
+if [[ ! "$SANDBOX_NAME" =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "error: invalid sandbox name '$SANDBOX_NAME' (allowed: A-Z a-z 0-9 . _ -)" >&2
+  exit 2
+fi
 
 echo "==> 1. Building runtime image: $IMAGE_NAME"
 docker build -t "$IMAGE_NAME" "$REPO_DIR"
@@ -63,7 +75,9 @@ openshell sandbox create \
     --from "$IMAGE_NAME" \
     --provider rechenknecht \
     --restart-policy always \
-    --policy policy.yaml \
+    --policy "$REPO_DIR/policy.yaml" \
+    --detach \
+    --no-tty \
     --driver-config-json '{
       "docker": {
         "mounts": [
@@ -75,7 +89,8 @@ openshell sandbox create \
           }
         ]
       }
-    }'
+    }' \
+    -- sleep infinity
 
 echo "==> 4. Generating the SSH key (idempotent — reused if already present)"
 WORK="$WORKSPACE" bash "$REPO_DIR/generate-ssh-key.sh"

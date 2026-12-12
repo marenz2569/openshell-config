@@ -13,7 +13,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 Starting the openshell performs **all** steps automatically — build the image, provision the persistent host workspace, create the sandbox and generate the RSA-4096 key. No manual steps are required before the sandbox is usable:
 
-1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions `$HOME/openshell-context/<sandbox-name>`, creates the sandbox and generates the key in `/work`. The script then **prints the public key** for manual registration on the remote.
+1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions `$HOME/openshell-context/<sandbox-name>`, creates the sandbox (detached — no interactive session is opened) and generates the key in `/work`. The script then **prints the public key** for manual registration on the remote. Note the sandbox is left running in the background; attach with `openshell sandbox exec <sandbox-name> -- <command>` when you want to use it.
 2. Copy the printed public key into the remote's SSH-keys settings (e.g. GitHub: https://github.com/settings/keys) — the one human step (no token is used or stored).
 3. Push from `/work`:
    `ssh git@github.com 'git push origin master'` — no `-i` needed: `/home/pi/.ssh/config` (baked into the image, and created automatically by `generate-ssh-key.sh` on first provisioning) points github.com at the workspace key.
@@ -24,6 +24,7 @@ Starting the openshell performs **all** steps automatically — build the image,
 - Fresh sandboxes get the config automatically on every boot.
 - `generate-ssh-key.sh` also writes the same config if the home directory is bare (e.g. hand-built sandboxes), and never overwrites an existing one.
 - The key itself is never baked into the image; the config is non-secret and survives rebuilds.
+- Private-key material is pinned to the host workspace via a relative symlink and never enters the image or the git repository (see `.gitignore`, ADR-002).
 
 ## Rebuild / restart
 

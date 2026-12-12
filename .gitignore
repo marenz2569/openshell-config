@@ -1,0 +1,15 @@
+# Key material — must never be committed (see ADR-002). The runtime key lives
+# in the host workspace, not in this repo; this file is a safety net for any
+# accidental copy.
+.ssh/
+id_rsa
+id_rsa.*
+*.pem
+*.key
+
+# Editor/OS junk
+.DS_Store
+*.swp
+
+# Local toolchain output
+/node_modules/
