@@ -70,6 +70,11 @@ echo "==> 3. Creating sandbox/container $SANDBOX_NAME with the workspace wired i
 # version expects a different mount point, adjust the `-v` target to match your
 # sandbox definition (e.g. `-v "$WORKSPACE"`). The host path is always the
 # workspace directory created above.
+#
+# The workspace path is interpolated into the JSON value for --driver-config-json,
+# so escape backslashes and quotes first.
+WORKSPACE_JSON_ESCAPED=$(printf '%s' "$WORKSPACE" | sed 's/\\/\\\\/g; s/"/\\"/g')
+
 openshell sandbox create \
     --name "$SANDBOX_NAME" \
     --from "$IMAGE_NAME" \
@@ -78,18 +83,7 @@ openshell sandbox create \
     --policy "$REPO_DIR/policy.yaml" \
     --detach \
     --no-tty \
-    --driver-config-json '{
-      "docker": {
-        "mounts": [
-          {
-            "type": "bind",
-            "source": "'$WORKSPACE'",
-            "target": "/work",
-            "read_only": false
-          }
-        ]
-      }
-    }' \
+    --driver-config-json "{\"docker\":{\"mounts\":[{\"type\":\"bind\",\"source\":\"$WORKSPACE_JSON_ESCAPED\",\"target\":\"/work\",\"read_only\":false}]}}" \
     -- sleep infinity
 
 echo "==> 4. Generating the SSH key (idempotent — reused if already present)"
