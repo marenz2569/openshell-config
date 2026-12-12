@@ -51,6 +51,25 @@ chmod 400 "$KEY_FILE"
 echo "==> SSH key provisioned in /work"
 echo "    Private key (via symlink): $WORK/$ID"
 echo "    Public key: $WORK/.ssh/${ID}.pub"
+
+# Wire github.com at the workspace key so ssh/git pick it up automatically.
+# Only create the config if it is missing — never overwrite an existing one.
+CONF="$HOME/.ssh/config"
+if [ ! -f "$CONF" ]; then
+  mkdir -p "$HOME/.ssh"
+  cat > "$CONF" <<EOF
+Host github.com
+    HostName github.com
+    User git
+    Port 22
+    IdentityFile $WORK/$ID
+    IdentitiesOnly yes
+EOF
+  chmod 600 "$CONF"
+  echo "==> Wrote default SSH config: github.com -> $WORK/$ID"
+else
+  echo "==> SSH config already present at $CONF; leaving it untouched"
+fi
 echo ""
 echo "==> Public key (register this with the remote before pushing):"
 cat "$WORK/.ssh/${ID}.pub"
