@@ -5,8 +5,8 @@
 # Generate the SSH key once inside the running container and expose it in the
 # workspace at /work via a symlink. This script is run once after the sandbox is
 # created (documented in the README). The key is never stored in the container
-# image; it lives in /work, which is the persistent host-backed workspace (a
-# named volume per ADR-001), so it survives container rebuilds and restarts.
+# image; it lives in /work, which is the persistent host-backed workspace per
+# ADR-001, so it survives container rebuilds and restarts.
 #
 # Usage (run inside the running container):
 #   WORK=/work bash generate-ssh-key.sh
@@ -14,9 +14,9 @@
 #
 # The script:
 #   1. Ensures /work/.ssh exists.
-#   2. Generates an ed25519 (elliptic-curve) key at /work/.ssh/id_ed25519 only
-#      if it does not already exist (so the script is effectively run once).
-#   3. Creates a symlink /work/id_ed25519 pointing to the private key so the
+#   2. Generates an RSA-4096 key at /work/.ssh/id_rsa only if it does not
+#      already exist (so the script is effectively run once).
+#   3. Creates a symlink /work/id_rsa pointing to the private key so the
 #      key is conveniently reachable from /work by a simple name.
 #
 # The key is provisioned here; the push itself is then done from within /work
@@ -25,7 +25,7 @@
 set -euo pipefail
 
 WORK="${WORK:-/work}"
-ID="${ID_ED25519:-id_ed25519}"
+ID="${ID_RSA:-id_rsa}"
 
 # Ensure the workspace directory exists.
 if [ ! -d "$WORK/.ssh" ]; then
@@ -38,8 +38,8 @@ SYMLINK_NAME="$WORK/${ID}"
 # Generate the key only if it is not already present; otherwise reuse it so the
 # script does not regenerate the key on every invocation.
 if [ ! -f "$KEY_FILE" ]; then
-  echo "==> Generating elliptic-curve SSH key (ed25519) — run once"
-  ssh-keygen -t ed25519 -f "$KEY_FILE" -N ""
+  echo "==> Generating RSA-4096 SSH key — run once"
+  ssh-keygen -t rsa -b 4096 -f "$KEY_FILE" -N ""
 else
   echo "==> Key already present at $KEY_FILE; reusing existing key"
 fi
@@ -59,5 +59,5 @@ echo ""
 echo "==> Example push using the key from /work:"
 echo "    ssh -i '$WORK/$ID' git@github.com 'git -C $WORK push origin master'"
 echo ""
-echo "The key lives in /work, the host-backed workspace mounted at sandbox creation."
+echo "The key lives in $WORK, the host-backed workspace mounted at sandbox creation."
 echo "It survives container rebuilds and restarts and is never stored in the image."
