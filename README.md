@@ -13,8 +13,8 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 Starting the openshell performs **all** steps automatically — build the image, provision the persistent host workspace, create the sandbox and generate the RSA-4096 key. No manual steps are required before the sandbox is usable:
 
-1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions `$HOME/openshell-context/<sandbox-name>`, creates the sandbox and generates the key in `/work`.
-2. Register the public key printed by the script on the remote (e.g. GitHub) — the one human step, since the key cannot be registered by hand automatically.
+1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions `$HOME/openshell-context/<sandbox-name>`, creates the sandbox and generates the key in `/work`. The script then **prints the public key** for manual registration on the remote.
+2. Copy the printed public key into the remote's SSH-keys settings (e.g. GitHub: https://github.com/settings/keys) — the one human step (no token is used or stored).
 3. Push from `/work`:
    `ssh git@github.com 'git push origin master'` — no `-i` needed: `/home/pi/.ssh/config` (baked into the image, and created automatically by `generate-ssh-key.sh` on first provisioning) points github.com at the workspace key.
 

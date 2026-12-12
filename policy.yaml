@@ -28,6 +28,7 @@ network_policies:
         protocol: tcp
     binaries:
       - path: /usr/bin/ssh
+      - path: /usr/bin/ssh-keyscan
       - path: /usr/bin/git
 
   github_ssh_over_https:

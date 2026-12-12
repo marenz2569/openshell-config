@@ -16,8 +16,10 @@
 #   (2) provision the persistent host workspace
 #   (3) create the sandbox declaring the workspace
 #   (4) generate the SSH key in the workspace (idempotent)
-# The only remaining human step is registering the printed public key on the
-# remote. No manual steps are performed by the user before the sandbox is usable.
+#   (5) print the public key for manual registration on the remote
+# No token is used or stored anywhere, and no network access is needed
+# beyond the sandbox creation itself. The one remaining (human) step is
+# registering the printed public key on the remote.
 #
 # Usage:
 #   chmod +x create-openshell-container.sh
@@ -78,6 +80,15 @@ openshell sandbox create \
 echo "==> 4. Generating the SSH key (idempotent — reused if already present)"
 WORK="$WORKSPACE" bash "$REPO_DIR/generate-ssh-key.sh"
 
+# ----------------------------------------------------------------------
+# 5. Print the public key so it can be registered on the remote. No token is
+# used or stored; the user adds the key manually (e.g. GitHub account settings).
+PUB_KEY_FILE="$WORKSPACE/.ssh/id_rsa.pub"
+echo ""
+echo "==> 5. Public key for manual registration on the remote"
+echo "    (add it at your remote's SSH-keys settings, e.g. GitHub:"
+echo "    https://github.com/settings/keys)"
+cat "$PUB_KEY_FILE"
 echo ""
 echo "==> Done. The sandbox is running with its workspace persisted on the host."
 echo "    Workspace: $WORKSPACE"
