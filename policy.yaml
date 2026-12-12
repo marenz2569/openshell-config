@@ -22,7 +22,6 @@ network_policies:
       - host: github.com
         port: 22
         protocol: tcp
-        enforcement: enforce
     binaries:
       - path: /usr/bin/ssh
       - path: /usr/bin/git

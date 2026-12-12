@@ -21,6 +21,7 @@
 #                      curl -sS https://api.openai.com/v1/models
 
 id: rechenknecht
+resource_version: 4
 display_name: Rechenknecht
 description: Rechenknecht inference API
 category: inference
@@ -35,8 +36,8 @@ credentials:
 discovery:
   credentials: [api_key]
 endpoints:
-  - host: 172.22.99.215
-    port: 8090
+  - host: rechenknecht.c3d2.zentralwerk.org
+    port: 443
     protocol: rest
     access: read-write
     enforcement: enforce
