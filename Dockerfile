@@ -20,10 +20,10 @@ RUN useradd -m -s /bin/bash pi
 USER pi
 WORKDIR /home/pi
 
-RUN mkdir -p /home/pi/.pi/agent /home/pi/.ssh && \
-    chown -R pi:pi /home/pi/.pi /home/pi/.ssh
+RUN mkdir -p /home/pi/.pi/agent /home/pi/.ssh
 COPY rechenknecht-models.json /home/pi/.pi/agent/models.json
 COPY --chown=pi:pi ssh.config /home/pi/.ssh/config
+RUN chown -R pi:pi /home/pi/.pi /home/pi/.ssh
 RUN chmod 600 /home/pi/.ssh/config
 
 ENV PATH="/usr/local/bin:/usr/bin:/bin"
