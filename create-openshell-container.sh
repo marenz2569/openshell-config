@@ -58,9 +58,22 @@ echo "==> 3. Creating sandbox/container $SANDBOX_NAME with the workspace wired i
 # workspace directory created above.
 openshell sandbox create \
     --name "$SANDBOX_NAME" \
-    --image "$IMAGE_NAME" \
-    -v "$WORKSPACE:/work" \
-    --workspace "$WORKSPACE"
+    --from "$IMAGE_NAME" \
+    --provider rechenknecht \
+    --restart-policy always \
+    --policy policy.yaml \
+    --driver-config-json '{
+      "docker": {
+        "mounts": [
+          {
+            "type": "bind",
+            "source": "'$WORKSPACE'",
+            "target": "/work",
+            "read_only": false
+          }
+        ]
+      }
+    }'
 
 echo "==> 4. Generating the SSH key (idempotent — reused if already present)"
 WORK="$WORKSPACE" bash "$REPO_DIR/generate-ssh-key.sh"

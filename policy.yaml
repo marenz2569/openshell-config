@@ -1,4 +1,7 @@
 version: 1
+process:
+  run_as_user: "1000"
+  run_as_group: "1000"
 filesystem_policy:
   include_workdir: true
   read_only:
@@ -12,8 +15,9 @@ filesystem_policy:
   read_write:
     - /tmp
     - /dev/null
+    - /work
 landlock:
-  compatibility: best_effort
+  compatibility: hard_requirement
 network_policies:
 
   github_ssh:

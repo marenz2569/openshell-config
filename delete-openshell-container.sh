@@ -30,7 +30,7 @@ echo "==> Removing any running container with the same name ($SANDBOX_NAME) firs
 docker rm -f "$SANDBOX_NAME" 2>/dev/null || true
 
 echo "==> Deleting sandbox $SANDBOX_NAME via OpenShell"
-openshell sandbox delete --name "$SANDBOX_NAME"
+openshell sandbox delete "$SANDBOX_NAME"
 
 echo "==> Done. The running container and the sandbox $SANDBOX_NAME have been removed."
 echo "    The persistent host workspace (bind-mounted to the sandbox) remains intact for reuse."
