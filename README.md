@@ -6,7 +6,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 - **Image (immutable):** the Dockerfile copies only `rechenknecht-models.json` — never workspace files.
 - **Workspace (`/work`):** a host-backed directory declared at sandbox creation; survives image rebuilds and restarts (ADR-001).
-- **SSH key:** generated once at runtime inside the container, never baked into the image, exposed as `/work/id_ed25519` (ADR-002).
+- **RSA-4096 SSH key:** generated once at runtime inside the container, never baked into the image, exposed as `/work/id_rsa` (ADR-002).
 - The policy (`policy.yaml`) and provider profile (`provider-rechenknecht.yaml`) are repo-level config, deliberately not copied into the image.
 
 ## Quick start
@@ -16,7 +16,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 2. Generate the key once: `WORK=/work bash generate-ssh-key.sh` (from the host, or inside the sandbox)
 3. Register the public key printed by the script on the remote (e.g. GitHub).
 4. Push from `/work`:
-   `ssh -i /work/id_ed25519 git@github.com 'git push origin master'`
+   `ssh -i /work/id_rsa git@github.com 'git push origin master'`
 
 ## Rebuild / restart
 
