@@ -44,8 +44,10 @@ else
   echo "==> Key already present at $KEY_FILE; reusing existing key"
 fi
 
-# Expose the private key in /work through a symlink.
-ln -sfn "$KEY_FILE" "$SYMLINK_NAME"
+# Expose the private key in /work through a symlink. Use a relative target so
+# the symlink resolves inside the sandbox (where the workspace is mounted) as
+# well as on the host.
+ln -sfn ".ssh/${ID}" "$SYMLINK_NAME"
 chmod 400 "$KEY_FILE"
 
 echo "==> SSH key provisioned in /work"
