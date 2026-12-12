@@ -2,22 +2,22 @@
 #
 # generate-ssh-key.sh
 #
-# Generate the SSH key once inside the running container and expose it in the
-# workspace at /work via a symlink. This script is run once after the sandbox is
-# created (documented in the README). The key is never stored in the container
-# image; it lives in /work, which is the persistent host-backed workspace per
-# ADR-001, so it survives container rebuilds and restarts.
+# Generate the SSH key once and expose it in the workspace at /work via a
+# symlink. The key is never stored in the container image; it lives in the
+# workspace, which is the persistent host-backed workspace per ADR-001, so it
+# survives container rebuilds and restarts.
 #
-# Usage (run inside the running container):
-#   WORK=/work bash generate-ssh-key.sh
-# If WORK is unset, the script defaults to /work.
+# Usage (run from the host against the host workspace, or inside the sandbox):
+#   WORK=<host workspace dir> bash generate-ssh-key.sh   # from the host
+#   WORK=/work bash generate-ssh-key.sh                    # inside the sandbox
+# If WORK is unset, the script defaults to /work (the in-sandbox path).
 #
 # The script:
-#   1. Ensures /work/.ssh exists.
-#   2. Generates an RSA-4096 key at /work/.ssh/id_rsa only if it does not
+#   1. Ensures <workspace>/.ssh exists.
+#   2. Generates an RSA-4096 key at <workspace>/.ssh/id_rsa only if it does not
 #      already exist (so the script is effectively run once).
-#   3. Creates a symlink /work/id_rsa pointing to the private key so the
-#      key is conveniently reachable from /work by a simple name.
+#   3. Creates a symlink <workspace>/id_rsa pointing to the private key so the
+#      key is conveniently reachable from the workspace by a simple name.
 #
 # The key is provisioned here; the push itself is then done from within /work
 # using the same key (see the README for the push procedure).

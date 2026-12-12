@@ -16,7 +16,7 @@
 #   - OpenShell must be authenticated before deleting a sandbox.
 #
 # This removes any running Docker container named after the sandbox, then runs
-# `openshell sandbox delete`. The persistent host workspace (a named volume)
+# `openshell sandbox delete`. The persistent host workspace (bind-mounted to the sandbox)
 # is unaffected and remains on the host for reuse.
 
 set -euo pipefail
@@ -33,4 +33,4 @@ echo "==> Deleting sandbox $SANDBOX_NAME via OpenShell"
 openshell sandbox delete --name "$SANDBOX_NAME"
 
 echo "==> Done. The running container and the sandbox $SANDBOX_NAME have been removed."
-echo "    The persistent host workspace (named volume) remains intact for reuse."
+echo "    The persistent host workspace (bind-mounted to the sandbox) remains intact for reuse."

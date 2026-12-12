@@ -3,12 +3,21 @@
 # create-openshell-container.sh
 #
 # Builds the immutable openshell-config runtime image and creates an OpenShell
-# sandbox/container whose workspace is persisted on the host as a named volume.
+# sandbox/container whose workspace is persisted on the host.
 #
 # Purpose (ADR-001): the workspace context must not live inside the image, or it
-# is lost when the image is rebuilt. This script therefore (1) builds the image
-# from the Dockerfile, (2) provisions a persistent host workspace outside the
-# image, and (3) creates the sandbox declaring the workspace as a named volume.
+# is lost when the image is rebuilt. This script therefore builds the image
+# from the Dockerfile, provisions a persistent host workspace outside the image,
+# creates the sandbox with the host workspace wired in, and generates the RSA
+# 4096 SSH key in the workspace (ADR-002).
+#
+# One command starts an openshell — every step happens automatically:
+#   (1) build the image
+#   (2) provision the persistent host workspace
+#   (3) create the sandbox declaring the workspace
+#   (4) generate the SSH key in the workspace (idempotent)
+# The only remaining human step is registering the printed public key on the
+# remote. No manual steps are performed by the user before the sandbox is usable.
 #
 # Usage:
 #   chmod +x create-openshell-container.sh
@@ -20,7 +29,7 @@
 #     if needed.
 #   - OpenShell must be authenticated before creating a sandbox.
 #
-# The workspace is always declared as a named volume, so it is reused across
+# The workspace is always bind-mounted from the host, so it is reused across
 # rebuilds and persists regardless of how often you rebuild the image.
 
 set -euo pipefail
@@ -39,9 +48,9 @@ echo "==> 2. Provisioning persistent host workspace: $WORKSPACE_ROOT/$SANDBOX_NA
 mkdir -p "$WORKSPACE_ROOT/$SANDBOX_NAME"
 export WORKSPACE="$WORKSPACE_ROOT/$SANDBOX_NAME"
 
-echo "==> 3. Creating sandbox/container $SANDBOX_NAME with workspace as a named volume"
-# Wire the host workspace into the container. Declaring it as a named volume
-# means the workspace is reused and persists across rebuilds.
+echo "==> 3. Creating sandbox/container $SANDBOX_NAME with the workspace wired in"
+# Wire the host workspace into the container via a bind mount. The workspace
+# is reused and persists across rebuilds.
 #
 # NOTE: `/work` is a convention for the container mount target. If your OpenShell
 # version expects a different mount point, adjust the `-v` target to match your
@@ -53,8 +62,12 @@ openshell sandbox create \
     -v "$WORKSPACE:/work" \
     --workspace "$WORKSPACE"
 
+echo "==> 4. Generating the SSH key (idempotent — reused if already present)"
+WORK="$WORKSPACE" bash "$REPO_DIR/generate-ssh-key.sh"
+
+echo ""
 echo "==> Done. The sandbox is running with its workspace persisted on the host."
 echo "    Workspace: $WORKSPACE"
 echo "    Rebuild the image later without losing the workspace:"
 echo "      docker build -t openshell-config $REPO_DIR"
-echo "    The named volume keeps the workspace intact across rebuilds."
+echo "    The host workspace keeps the key intact across rebuilds."
