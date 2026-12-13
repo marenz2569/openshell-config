@@ -19,7 +19,9 @@ RUN npm install -g @earendil-works/pi-coding-agent
 
 # node's passwd home must match /home/pi so that OpenSSH resolves ~ to the
 # correct directory (OpenSSH does not honor HOME) and picks up the baked
-# /home/pi/.ssh/config (github.com IdentityFile) and known_hosts.
+# /home/pi/.ssh/config (github.com IdentityFile + accept-new). The image
+# bakes no known_hosts; the first connection to github.com is trust-on-first-use
+# and creates ~/.ssh/known_hosts, so every fresh sandbox gets a usable SSH host.
 RUN mkdir -p /home/pi
 RUN usermod --shell /bin/bash node \
     && usermod -d /home/pi node

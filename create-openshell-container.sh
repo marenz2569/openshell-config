@@ -17,11 +17,10 @@
 #   (3) create the sandbox (detached, no interactive session)
 #   (4) generate the SSH key in the workspace (idempotent)
 #   (5) print the public key for manual registration on the remote
-# The sandbox is created with `--detach`: without it `openshell sandbox create`
-# would attach to an interactive shell (the default main process) and block
-# the rest of the script, so the key would never be provisioned and the public
-# key never printed. A trivial `sleep infinity` main process keeps the sandbox
-# running in the background (with `--restart-policy always`).
+# The sandbox is created with `--detach --no-tty`: without them
+# `openshell sandbox create` would attach to an interactive shell and block the
+# rest of the script, so the key would never be provisioned and the public
+# key never printed. No main process is passed to the sandbox.
 # No token is used or stored anywhere, and no network access is needed
 # beyond the sandbox creation itself. The one remaining (human) step is
 # registering the printed public key on the remote.
@@ -83,8 +82,7 @@ openshell sandbox create \
     --policy "$REPO_DIR/policy.yaml" \
     --detach \
     --no-tty \
-    --driver-config-json "{\"docker\":{\"mounts\":[{\"type\":\"bind\",\"source\":\"$WORKSPACE_JSON_ESCAPED\",\"target\":\"/work\",\"read_only\":false}]}}" \
-    -- sleep infinity
+    --driver-config-json "{\"docker\":{\"mounts\":[{\"type\":\"bind\",\"source\":\"$WORKSPACE_JSON_ESCAPED\",\"target\":\"/work\",\"read_only\":false}]}}"
 
 echo "==> 4. Generating the SSH key (idempotent — reused if already present)"
 WORK="$WORKSPACE" bash "$REPO_DIR/generate-ssh-key.sh"

@@ -74,6 +74,7 @@ Host github.com
     Port 22
     IdentityFile $WORK/$ID
     IdentitiesOnly yes
+    StrictHostKeyChecking accept-new
 EOF
   chmod 600 "$CONF"
   echo "==> Wrote default SSH config: github.com -> $WORK/$ID"

@@ -20,8 +20,9 @@ Starting the openshell performs **all** steps automatically — build the image,
 
 ## Automatic key wiring
 
-- `ssh.config` (baked into the image as `/home/pi/.ssh/config`) — non-secret pointer, github.com → `/work/id_rsa`, `IdentitiesOnly yes`.
+- `ssh.config` (baked into the image as `/home/pi/.ssh/config`) — non-secret pointer, github.com → `/work/id_rsa`, `IdentitiesOnly yes`, `StrictHostKeyChecking accept-new`.
 - Fresh sandboxes get the config automatically on every boot.
+- No `known_hosts` is baked into the image. The first SSH connection to github.com is trust-on-first-use: the server host key is accepted and recorded in `~/.ssh/known_hosts`, and all later connections are verified against it (a host key change would fail the connection).
 - `generate-ssh-key.sh` also writes the same config if the home directory is bare (e.g. hand-built sandboxes), and never overwrites an existing one.
 - The key itself is never baked into the image; the config is non-secret and survives rebuilds.
 - Private-key material is pinned to the host workspace via a relative symlink and never enters the image or the git repository (see `.gitignore`, ADR-002).
