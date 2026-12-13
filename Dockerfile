@@ -34,6 +34,11 @@ COPY --chown=1000:1000 rechenknecht-models.json /home/pi/.pi/agent/models.json
 COPY --chown=1000:1000 ssh.config /home/pi/.ssh/config
 RUN chmod 600 /home/pi/.ssh/config
 
+# Git identity: baked as /home/pi/.gitconfig so every fresh instance created
+# from this config commits and pushes with this identity. Non-secret.
+COPY --chown=1000:1000 git.config /home/pi/.gitconfig
+RUN chmod 600 /home/pi/.gitconfig
+
 USER 1000:1000
 WORKDIR /home/pi
 

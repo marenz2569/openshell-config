@@ -4,7 +4,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 ## Mental model
 
-- **Image (immutable):** the Dockerfile copies only `rechenknecht-models.json` (and a non-secret `ssh.config`) — never workspace files or key material.
+- **Image (immutable):** the Dockerfile copies only `rechenknecht-models.json` (and non-secret `ssh.config` + `git.config`) — never workspace files or key material.
 - **Workspace (`/work`):** a host-backed directory declared at sandbox creation; survives image rebuilds and restarts (ADR-001).
 - **RSA-4096 SSH key:** generated once at sandbox creation, never baked into the image, exposed as `/work/id_rsa` (ADR-002).
 - The policy (`policy.yaml`) and provider profile (`provider-rechenknecht.yaml`) are repo-level config, deliberately not copied into the image.
@@ -21,7 +21,8 @@ Starting the openshell performs **all** steps automatically — build the image,
 ## Automatic key wiring
 
 - `ssh.config` (baked into the image as `/home/pi/.ssh/config`) — non-secret pointer, github.com → `/work/id_rsa`, `IdentitiesOnly yes`, `StrictHostKeyChecking accept-new`.
-- Fresh sandboxes get the config automatically on every boot.
+- `git.config` (baked into the image as `/home/pi/.gitconfig`) — non-secret identity: every fresh instance created from this config commits and pushes as `pi <pi@marenz.ee>`.
+- Fresh sandboxes get both automatically on every boot.
 - No `known_hosts` is baked into the image. The first SSH connection to github.com is trust-on-first-use: the server host key is accepted and recorded in `~/.ssh/known_hosts`, and all later connections are verified against it (a host key change would fail the connection).
 - `generate-ssh-key.sh` also writes the same config if the home directory is bare (e.g. hand-built sandboxes), and never overwrites an existing one.
 - The key itself is never baked into the image; the config is non-secret and survives rebuilds.
