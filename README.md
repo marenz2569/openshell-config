@@ -28,6 +28,27 @@ Starting the openshell performs **all** steps automatically — build the image,
 - The key itself is never baked into the image; the config is non-secret and survives rebuilds.
 - Private-key material is pinned to the host workspace via a relative symlink and never enters the image or the git repository (see `.gitignore`, ADR-002).
 
+## Adding a system prompt
+
+Pi reads `APPEND_SYSTEM.md` from its agent directory (`/home/pi/.pi/agent/`)
+and appends it to the default system prompt. This repo bakes one into the
+image (see the Dockerfile) so every fresh instance carries the same
+sandbox-context prompt out of the box.
+
+- **Edit it:** change `APPEND_SYSTEM.md` in this repo (non-secret, repo-level
+  config, same pattern as `models.json` / `ssh.config` / `git.config`), then
+  rebuild the image/sandbox — the change applies on the next boot.
+- **Runtime escape hatch:** hand-edit `/home/pi/.pi/agent/APPEND_SYSTEM.md` in
+  a running sandbox (or remove it); `/reload` or the next session picks it up.
+- **Replace instead of append:** the agent directory also reads `SYSTEM.md`,
+  which replaces Pi's default system prompt entirely. Edit the Dockerfile to
+  COPY `APPEND_SYSTEM.md` to `SYSTEM.md` instead (rebuild) if you want this behavior.
+- **Project-level override:** a trusted `.pi/APPEND_SYSTEM.md` or
+  `.pi/SYSTEM.md` in the working directory takes precedence over the baked
+  agent-directory file (same name; files are not combined). See
+  [Configuration](https://github.com/earendil-works/pi/blob/main/docs/configuration.md)
+  for the full file layout.
+
 ## Rebuild / restart
 
 `docker build -t openshell-config .` — the workspace is unaffected: it is not part of the image, and the host path is reused (bind-mounted) at the next sandbox creation.

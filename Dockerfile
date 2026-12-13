@@ -39,6 +39,12 @@ RUN chmod 600 /home/pi/.ssh/config
 COPY --chown=1000:1000 git.config /home/pi/.gitconfig
 RUN chmod 600 /home/pi/.gitconfig
 
+# System prompt: baked as /home/pi/.pi/agent/APPEND_SYSTEM.md, which pi loads
+# on every boot and appends to the default system prompt. Non-secret platform
+# context; edit to change how the agent behaves.
+COPY --chown=1000:1000 APPEND_SYSTEM.md /home/pi/.pi/agent/APPEND_SYSTEM.md
+RUN chmod 644 /home/pi/.pi/agent/APPEND_SYSTEM.md
+
 USER 1000:1000
 WORKDIR /home/pi
 
