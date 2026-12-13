@@ -1,0 +1,59 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  config-and-scripts:
+    name: Config + script failure-mode tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PyYAML (for the strict YAML schema checks)
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Static validation of the repo config
+        run: python3 tests/test_configs.py
+
+      - name: Script failure-mode tests (stubbed docker/openshell)
+        run: bash tests/run_tests.sh
+
+      - name: Lint the setup scripts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y shellcheck
+          shellcheck create-openshell-container.sh delete-openshell-container.sh generate-ssh-key.sh
+
+  build-image:
+    name: Build the runtime image (smoke)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t openshell-config .
+
+      - name: Smoke test the baked config
+        run: |
+          docker run --rm openshell-config bash -c '
+            set -euo pipefail
+            test -f /home/pi/.ssh/config
+            grep -q "Host github.com" /home/pi/.ssh/config
+            grep -q "IdentityFile /work/id_rsa" /home/pi/.ssh/config
+            test -f /home/pi/.gitconfig
+            grep -q "pi@marenz.ee" /home/pi/.gitconfig
+            test -f /home/pi/.pi/agent/settings.json
+            test -f /home/pi/.pi/agent/models.json
+            test -f /home/pi/.pi/agent/APPEND_SYSTEM.md
+            grep -q "rechenknecht" /home/pi/.pi/agent/models.json
+            test -d /work && [ -w /work ]
+            [ "$(id -u)" = "1000" ]
+            node --version
+            git --version
+            ssh -V
+            echo "image smoke test passed"
+          '
