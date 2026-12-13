@@ -4,7 +4,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 ## Mental model
 
-- **Image (immutable):** the Dockerfile copies only `rechenknecht-models.json` (and non-secret `ssh.config` + `git.config`) — never workspace files or key material.
+- **Image (immutable):** the Dockerfile copies only `rechenknecht-models.json`, `settings.json`, and non-secret `ssh.config` + `git.config` — never workspace files or key material.
 - **Workspace (`/work`):** a host-backed directory declared at sandbox creation; survives image rebuilds and restarts (ADR-001).
 - **RSA-4096 SSH key:** generated once at sandbox creation, never baked into the image, exposed as `/work/id_rsa` (ADR-002).
 - The policy (`policy.yaml`) and provider profile (`provider-rechenknecht.yaml`) are repo-level config, deliberately not copied into the image.
@@ -27,6 +27,11 @@ Starting the openshell performs **all** steps automatically — build the image,
 - `generate-ssh-key.sh` also writes the same config if the home directory is bare (e.g. hand-built sandboxes), and never overwrites an existing one.
 - The key itself is never baked into the image; the config is non-secret and survives rebuilds.
 - Private-key material is pinned to the host workspace via a relative symlink and never enters the image or the git repository (see `.gitignore`, ADR-002).
+
+## Default model
+
+`settings.json` bakes the startup model for pi: `defaultProvider: rechenknecht`,
+`defaultModel: Inkling-2-Mini-UD-Q2_K_XL`. Change it here and rebuild — it applies on the next boot.
 
 ## Adding a system prompt
 
