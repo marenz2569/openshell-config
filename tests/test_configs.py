@@ -214,7 +214,10 @@ if yaml:
                 entry_fail.append("missing name")
             binaries = policy_entry.get("binaries") or []
             for b in binaries:
-                if not str(b).startswith("/"):
+                # Policy binaries are `- path: /abs/path` dicts; provider binaries
+                # are plain absolute path strings. Accept both.
+                path = b.get("path") if isinstance(b, dict) else b
+                if not path or not str(path).startswith("/"):
                     entry_fail.append(f"non-absolute binary {b!r}")
             endpoints = policy_entry.get("endpoints") or []
             if not endpoints:
