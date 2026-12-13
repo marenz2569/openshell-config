@@ -24,8 +24,6 @@ Both are baked into the image and picked up on every boot:
 - `settings.json` — `defaultProvider: rechenknecht`, `defaultModel: Inkling-2-Mini-UD-Q2_K_XL`.
 - `APPEND_SYSTEM.md` — baked as `/home/pi/.pi/agent/APPEND_SYSTEM.md`, appending to pi's default prompt.
 
-Edit a repo-level file and rebuild; a trusted `.pi/APPEND_SYSTEM.md` or `.pi/SYSTEM.md` in the working directory takes precedence over the baked agent-directory file (same name, not combined). To replace the default prompt instead of append, COPY the file to `SYSTEM.md` in the Dockerfile. `generate-ssh-key.sh` writes the same wiring as a fallback when no config exists — never overwrites one.
-
 ## Rebuild / delete
 
 - Rebuild: `docker build -t openshell-config .` — workspace unaffected, host path reused.
