@@ -11,6 +11,16 @@
 # failure is visible without guessing.
 #
 # Usage:  bash tests/debug-refuses-workspace.sh
+#
+# NOTE (added in 0663630; keep this script — do not delete or merge it):
+#   The workspace-refuse assertion failed on CI because the CI runner
+#   ships uutils coreutils 0.10.0, whose mkdir prints "mkdir: Not a directory"
+#   (no path, no "cannot create directory") — unlike GNU coreutils' wording.
+#   The suite therefore checks the broken path appears in the captured
+#   output, and generate-ssh-key.sh fails loud with its own path-named
+#   message instead of the raw mkdir output. This script reproduces the case
+#   in isolation and dumps environment + raw message so the CI log stays
+#   self-describing; it runs as an always-on CI step.
 
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
