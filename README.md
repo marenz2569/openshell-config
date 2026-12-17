@@ -31,32 +31,7 @@ Both are baked into the image and picked up on every boot:
 
 ## Tests
 
-Run the full suite locally (needs `bash`, `ssh-keygen`, `stat`, `sha256sum` and
-`python3`):
-
-```sh
-python3 tests/test_configs.py    # static validation of the repo config
-bash tests/run_tests.sh          # failure-mode tests for the scripts
-```
-
-`tests/test_configs.py` parses the YAML/JSON files, validates the baked config
-against the ones pi actually uses, and asserts no key material is baked into the
-image; the strict YAML schema checks are skipped when PyYAML is not installed
-(CI installs it). `tests/run_tests.sh` drives the real scripts with stub
-`docker`/`openshell` binaries so nothing builds an image or touches the network:
-
-- `create` rejects an invalid sandbox name before anything runs, aborts when the
-  build fails and never reaches openshell, aborts when `openshell sandbox
-  create` or the SSH-key backend fails, and on success binds the workspace read-
-  write at `/work`, sets the GitHub SSH pointer and prints the public key.
-- `generate-ssh-key` provisions a 4096-bit RSA key with 700/400/644 permissions,
-  is idempotent, derives a missing public key, never overwrites an existing SSH
-  config, and refuses a workspace that cannot be created.
-- `delete` rejects an invalid sandbox name, tolerates a failing `docker rm -f`
-  (best-effort) but not a failing `openshell sandbox delete`, and works with
-  docker absent entirely.
-
-All tests live under `$(mktemp -d)` and remove their key material on exit.
+See `ADRs/adr-004-failure-mode-tests.md` for what must be tested (and where it lives).
 
 ## References
 
