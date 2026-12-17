@@ -6,9 +6,8 @@
 # The suite (tests/run_tests.sh) checks assertion 69: after a workspace path
 # that cannot be created is passed as WORK, generate-ssh-key.sh must exit
 # non-zero and its error must mention the broken path.  The suite reports
-# "missing: cannot create directory" when the captured message does not
-# contain that substring — this reproducer dumps the real message so the
-# failure is visible without guessing.
+# "not ok 69" when the captured message does not contain the broken path —
+# this reproducer dumps the real message so the failure is visible without guessing.
 #
 # Usage:  bash tests/debug-refuses-workspace.sh
 #
