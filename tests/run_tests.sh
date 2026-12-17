@@ -46,7 +46,18 @@ assert_perms() { # label file want
 
 assert_contains() { # label haystack needle
     local label="$1" hay="$2" needle="$3"
-    if [[ "$hay" == *"$needle"* ]]; then pass "$label"; else fail "$label (missing: $needle)"; fi
+    if [[ "$hay" == *"$needle"* ]]; then pass "$label"; else
+        fail "$label (missing: $needle)"
+        # Self-report the actual captured output on failure so the CI log shows
+        # what the script really emitted instead of just a bare "missing".
+        local n=0
+        echo "    ---- actual captured output (first 4 lines) ----"
+        while IFS= read -r line; do
+            echo "      ${line:0:300}"
+            n=$((n+1)); [[ $n -ge 4 ]] && break
+        done <<< "$hay"
+        echo "    ---- end actual captured output ----"
+    fi
 }
 
 assert_not_contains() { # label haystack needle
