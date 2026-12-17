@@ -29,7 +29,7 @@ jobs:
       # Always-on diagnostic: reproduces the workspace-refuse case and dumps
       # the raw message + environment, so a CI-only wording difference is
       # visible in the log.
-      - name: Debug: workspace-refuse reproducer
+      - name: "Debug: workspace-refuse reproducer"
         if: always()
         run: bash tests/debug-refuses-workspace.sh
 
