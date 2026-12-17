@@ -44,14 +44,15 @@ echo "--- end raw output ---"
 
 echo
 if [[ -z "$output" ]]; then
-  echo "RESULT: script produced NO output — the failure is silent (check why mkdir is not erroring, or set -e in the script)."
-elif [[ "$output" != *"cannot create directory"* ]]; then
-  echo "RESULT: script errored but WITHOUT 'cannot create directory' — message is:"
+  echo "RESULT: script produced NO output — the failure is silent."
+elif [[ "$output" != *"cannot create workspace"* ]]; then
+  echo "RESULT: script errored but WITHOUT the expected loud failure — message is:"
   echo "  $output"
-  echo "  => the suite hard-coded this exact substring; update the expected message"
-  echo "     (or the test) to match what the script/mkdir actually emits on this platform."
+  echo "  => the DEBUG method is what found the CI-only wording difference in the first place;"
+  echo "     look closely at the real message in the captured output and compare it with the"
+  echo "     current assertion needle ($WORK) — the fix is in generate-ssh-key.sh."
 else
-  echo "RESULT: case reproduced as expected — message contains 'cannot create directory'."
-  echo "  If the suite still fails on CI, the CI environment differs from this one;"
-  echo "  run this script's 'environment ==' section on the runner to compare."
+  echo "RESULT: case reproduced as expected — output contains 'cannot create workspace'."
+  echo "  If the suite still fails on CI, the runner differs from this host; run this"
+  echo "  script on the runner and compare its environment section and raw output."
 fi

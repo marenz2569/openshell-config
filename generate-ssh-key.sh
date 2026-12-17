@@ -29,7 +29,13 @@ ID="${ID_RSA:-id_rsa}"
 
 # Ensure the workspace directory exists, then lock the .ssh directory down:
 # a private key lives in it and the directory must not be group/world readable.
-mkdir -p "$WORK/.ssh"
+# Fail loudly with the broken path named, instead of relying on the raw mkdir
+# message (which varies across platforms).
+if ! mkdir_out=$(mkdir -p "$WORK/.ssh" 2>&1); then
+  echo "error: cannot create workspace $WORK/.ssh ($mkdir_out)" >&2
+  exit 1
+fi
+
 chmod 700 "$WORK/.ssh"
 
 KEY_FILE="$WORK/.ssh/${ID}"
