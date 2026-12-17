@@ -18,8 +18,10 @@
 #   The suite therefore checks the broken path appears in the captured
 #   output, and generate-ssh-key.sh fails loud with its own path-named
 #   message instead of the raw mkdir output. This script reproduces the case
-#   in isolation and dumps environment + raw message so the CI log stays
-#   self-describing; it runs as an always-on CI step.
+#   in isolation and dumps environment + raw message so the failure is visible
+#   without guessing. Kept for manual use — it is intentionally NOT wired
+#   into CI (the suite in tests/run_tests.sh is the gate, and assertion 69
+#   already fails loud with the path in the output).
 
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
