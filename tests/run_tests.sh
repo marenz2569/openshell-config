@@ -288,7 +288,7 @@ cat > "$OUT_DIR" <<< "i am a regular file"
 out="$(env -i PATH="$HAPPY_PATH" HOME="$GHOME" WORK="$OUT_DIR/sub" bash "$GENERATE" 2>&1)"
 code=$?
 [[ "$code" != "0" ]] && pass "workspace that is a regular file is refused" || fail "workspace that is a regular file is refused (got 0)"
-assert_contains "error names the broken path" "$out" "cannot create directory"
+assert_contains "error names the broken path" "$out" "$OUT_DIR"
 
 # ---------------------------------------------------------------------------
 # delete-openshell-container.sh
