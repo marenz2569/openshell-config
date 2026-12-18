@@ -11,7 +11,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 ## Quick start
 
-1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions the host workspace, creates the sandbox (detached) and generates the key. It prints the public key; the sandbox stays running in the background (attach: `openshell sandbox exec <name> -- <command>`).
+1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions the host workspace, creates the sandbox (detached) and generates the key. It prints the public key; the sandbox stays running in the background (attach: `openshell sandbox exec <sandbox-name> -- <command>`).
 2. Register the printed public key on the remote (e.g. GitHub: https://github.com/settings/keys) — the one human step.
 3. Push from `/work`: `ssh git@github.com 'git push origin master'` — no `-i` needed.
 
