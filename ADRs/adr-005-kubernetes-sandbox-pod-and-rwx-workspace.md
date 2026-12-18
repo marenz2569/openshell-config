@@ -1,0 +1,25 @@
+# ADR-005: The sandbox runs as a Kubernetes pod; the workspace is an RWX PVC
+
+**Status:** Accepted (scaffolding implemented; the cluster is not deployed yet — nothing in this ADR has been exercised against a live cluster, only static validation and stubbed failure tests)
+
+**Decision:** the OpenShell sandbox becomes a Kubernetes pod in its **own namespace** (`openshell-agent`), governed by this repository through manifests in `k8s/` and the scripts `create-openshell-sandbox.sh` / `delete-openshell-sandbox.sh`. The old docker path (`create-openshell-container.sh`, `policy.yaml` bind mount) is retained as the legacy path until the cluster exists; both paths share the same invariants.
+
+1. **Workspace (ADR-001, restated for Kubernetes):** the workspace `/work` is a `PersistentVolumeClaim` with `ReadWriteMany` access mode, mounted at `/work` in the sandbox pod *and* in every pod the agent spawns. RWX is mandatory because the workspace is shared between the sandbox pod and the spawned pods; the storage class must therefore be RWX-capable and must be named explicitly at sandbox creation (`STORAGE_CLASS`). Workspace data never lives in the image, and the PVC outlives the pod: deleting the sandbox never deletes the PVC.
+2. **Credentials only from Kubernetes-provided objects (ADR-002, restated):** the agent authenticates to the cluster through the projected service-account token the API server mounts into the pod (`automountServiceAccountToken: true`). No kubeconfig is created, baked into the image, or stored in the workspace. The inference API key comes from a pre-existing namespace `Secret` referenced via the pod env — never committed to this repo, never baked. The SSH key remains workspace data on the PVC.
+3. **The agent may spawn containers:** the sandbox pod runs as a dedicated service account (`openshell-agent`) bound to a **namespace-scoped** `Role` that allows `pods` create/get/list/watch/delete and `pods/log` get, in that namespace only. Nothing else: no secrets, no service accounts, no workloads other than pods, no cluster-wide grants, no other namespaces. Spawned pods run in the same namespace and mount the same RWX PVC at `/work`.
+4. **Policy mapping (policy.yaml → Kubernetes):** landlock and the filesystem policy map to pod `securityContext` (`runAsNonRoot`, uid/gid 1000, no privilege escalation); the network policy for the cluster API is replaced by RBAC — the pod reaches the API server through its own service-account credentials, not through an allow-listed egress binary. `policy.yaml` remains the enforcement contract for the legacy docker path only.
+5. **Non-root, rebuild-safe image (ADR-003 unchanged):** the same immutable image runs the pod, plus `kubectl` in the toolchain so the agent can use the in-cluster credentials.
+
+**Why:** the current architecture pins the workspace to a host bind mount, which a pod on a cluster cannot have. An RWX PVC is the cluster-native equivalent of ADR-001: persistent, outside the image, shared between the sandbox and the containers the agent spawns. Keeping credentials as Kubernetes-provided objects (projected SA token + namespace Secret) preserves the ADR-002 rule that no key material or secrets ever enter the image or the repo, and RBAC is the least-privilege control that makes "the agent may spawn containers, and only containers, in its own namespace" enforceable.
+
+**Apply / verify:**
+1. Create the namespace and pre-create the inference API secret out of band:
+   `kubectl apply -f k8s/namespace.yaml` and
+   `kubectl -n openshell-agent create secret generic rechenknecht-api-key --from-literal=OPENAI_API_KEY=...`.
+2. `STORAGE_CLASS=<rwx-capable-class> ./create-openshell-sandbox.sh <sandbox-name>` — applies RBAC + PVC + quota, starts the sandbox pod, generates the SSH key on the PVC (`generate-ssh-key.sh`, `WORK=/work`), prints the public key for registration.
+3. Verify from inside the pod: `/work` is writable, the SA token is mounted, `kubectl auth can-i create pods -n openshell-agent` is `yes` and `kubectl auth can-i get secrets -n openshell-agent` is `no`.
+4. Spawn a pod from the agent (template: `k8s/examples/spawned-pod.example.yaml`), verify it mounts the same PVC at `/work` and sees files written by the sandbox.
+5. `./delete-openshell-sandbox.sh <sandbox-name>` — removes only the sandbox pod; the PVC, namespace, RBAC and quota survive. Recreate the sandbox from the same PVC and the key is still there.
+6. Offline gate: `python3 tests/test_configs.py` (static manifest validation) and `bash tests/run_tests.sh` (failure contract with a stubbed `kubectl`). CI runs both and builds the image.
+
+**Open questions (block live deployment, not the structure):** the concrete RWX storage class name; image pull policy/registry in the cluster; per-spawn resource limits (currently covered only by the namespace `ResourceQuota`); a Kubernetes `NetworkPolicy` for the namespace (the OpenShell network policy has no cluster equivalent yet); whether the agent may also run `pods/exec` on pods it spawned.
