@@ -164,8 +164,32 @@ file_contains("ssh.config", "Host github.com")
 file_contains("ssh.config", "IdentitiesOnly yes")
 file_contains("ssh.config", "StrictHostKeyChecking accept-new")
 file_contains("ssh.config", "IdentityFile /work/id_rsa")
+file_contains("ssh.config", "Host elbforge.org")
 file_contains("git.config", "pi@marenz.ee")
 file_contains("APPEND_SYSTEM.md", "/work")
+
+# The elbforge.org block must reuse the workspace key (never baked key material).
+ssh_text = rel("ssh.config").read_text()
+elb_block = re.search(r"^Host elbforge\.org\b.*?(?=^Host\b|\Z)", ssh_text, re.S | re.M)
+if elb_block and "IdentityFile /work/id_rsa" in elb_block.group(0):
+    ok("ssh.config elbforge.org block uses IdentityFile /work/id_rsa")
+else:
+    fail("ssh.config elbforge.org block must set IdentityFile /work/id_rsa")
+
+# policy.yaml must whitelist elbforge.org:22/tcp so SSH to the rechenknecht
+# git remote is possible (checked without PyYAML so it runs everywhere).
+policy_text = rel("policy.yaml").read_text()
+lines = policy_text.splitlines()
+elb_whitelisted = any(
+    re.match(r"^\s*-\s*host:\s*elbforge\.org\s*$", line)
+    and "port: 22" in "\n".join(lines[i : i + 4])
+    and "protocol: tcp" in "\n".join(lines[i : i + 4])
+    for i, line in enumerate(lines)
+)
+if elb_whitelisted:
+    ok("policy.yaml whitelists elbforge.org:22 (tcp) for SSH")
+else:
+    fail("policy.yaml should whitelist elbforge.org:22/tcp (SSH to the rechenknecht git remote)")
 
 # --------------------------------------------------------------------------
 # YAML files: strict schema checks when PyYAML is available (CI).
@@ -208,6 +232,14 @@ if yaml:
         fail("policy.yaml network_policies must be a non-empty mapping")
     else:
         ok(f"policy.yaml network_policies has {len(nps)} policies")
+        elb_policies = [
+            name for name, entry in nps.items()
+            if any(ep.get("host") == "elbforge.org" for ep in (entry.get("endpoints") or []))
+        ]
+        if elb_policies:
+            ok(f"policy.yaml has an elbforge.org network policy: {elb_policies}")
+        else:
+            fail("policy.yaml network_policies should include an elbforge.org endpoint")
         for name, policy_entry in nps.items():
             entry_fail = []
             if not policy_entry.get("name"):
