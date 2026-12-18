@@ -1,0 +1,16 @@
+# k8s/rolebinding.yaml — binds the spawn Role to the sandbox's service account.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: openshell-agent
+  namespace: openshell-agent
+  labels:
+    openshell.io/adr: adr-005
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: openshell-agent
+subjects:
+  - kind: ServiceAccount
+    name: openshell-agent
+    namespace: openshell-agent

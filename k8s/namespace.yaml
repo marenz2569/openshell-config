@@ -1,0 +1,9 @@
+# k8s/namespace.yaml — the sandbox's own namespace (ADR-005).
+# Everything the sandbox path creates lives here and nowhere else.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshell-agent
+  labels:
+    app.kubernetes.io/part-of: openshell-config
+    openshell.io/adr: adr-005

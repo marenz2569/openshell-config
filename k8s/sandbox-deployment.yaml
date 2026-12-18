@@ -1,0 +1,64 @@
+# k8s/sandbox-deployment.yaml — the sandbox pod template (ADR-005).
+# __SANDBOX_NAME__ is substituted by create-openshell-sandbox.sh (single
+# source of truth for the sandbox name). Non-root uid/gid 1000 mirrors the
+# policy.yaml process contract of the docker path; the cluster API is reached
+# through the mounted service-account token, not through a baked credential.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: __SANDBOX_NAME__
+  namespace: openshell-agent
+  labels:
+    app.kubernetes.io/part-of: openshell-config
+    openshell.io/sandbox: __SANDBOX_NAME__
+    openshell.io/adr: adr-005
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      openshell.io/sandbox: __SANDBOX_NAME__
+  template:
+    metadata:
+      labels:
+        openshell.io/sandbox: __SANDBOX_NAME__
+    spec:
+      serviceAccountName: openshell-agent
+      restartPolicy: Always
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: sandbox
+          image: openshell-config
+          imagePullPolicy: IfNotPresent
+          # Detached sandbox: no interactive main process, the agent is driven
+          # through `kubectl exec` (mirrors --detach --no-tty in the docker path).
+          command: ["sleep", "infinity"]
+          env:
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rechenknecht-api-key
+                  key: OPENAI_API_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          volumeMounts:
+            - name: workspace
+              mountPath: /work
+      volumes:
+        - name: workspace
+          persistentVolumeClaim:
+            claimName: openshell-workspace

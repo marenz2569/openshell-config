@@ -1,0 +1,14 @@
+# k8s/resourcequota.yaml — caps the namespace the agent can spawn into.
+# The Role allows creating pods; the quota is the blast-radius control.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: openshell-agent
+  namespace: openshell-agent
+  labels:
+    openshell.io/adr: adr-005
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "2"
+    requests.memory: 2Gi

@@ -1,0 +1,18 @@
+# k8s/role.yaml — the agent's spawn rights (ADR-005).
+# Namespace-scoped Role, never a ClusterRole: the agent may spawn and manage
+# pods in openshell-agent only. No secrets, no service accounts, no other
+# workload kinds, no cluster-wide grants.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: openshell-agent
+  namespace: openshell-agent
+  labels:
+    openshell.io/adr: adr-005
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]

@@ -10,11 +10,16 @@ RUN apt-get update && apt-get install -y \
     fd-find \
     curl \
     ca-certificates \
+    kubectl \
     && rm -rf /var/lib/apt/lists/*
 
 # Debian calls the executable fdfind; Pi expects fd.
 RUN ln -s "$(command -v fdfind)" /usr/local/bin/fd
 
+# kubectl is required for the Kubernetes path (ADR-005): a sandbox running as a
+# pod authenticates with the service-account token the API server mounts into it
+# (no kubeconfig is baked, stored in the workspace, or committed). On the legacy
+# docker path kubectl is inert — policy.yaml does not allow cluster egress there.
 RUN npm install -g @earendil-works/pi-coding-agent
 
 # node's passwd home must match /home/pi so that OpenSSH resolves ~ to the

@@ -1,0 +1,18 @@
+# k8s/pvc.yaml — the workspace, expressed as a Kubernetes object (ADR-005).
+# ReadWriteMany is mandatory: the workspace is shared between the sandbox pod
+# and every pod the agent spawns. The storage class must be RWX-capable; the
+# create script substitutes __STORAGE_CLASS__ (and refuses to run without one).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openshell-workspace
+  namespace: openshell-agent
+  labels:
+    openshell.io/adr: adr-005
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: __STORAGE_CLASS__
+  resources:
+    requests:
+      storage: 5Gi

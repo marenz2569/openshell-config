@@ -1,0 +1,33 @@
+# k8s/examples/spawned-pod.example.yaml — the template an agent uses when it
+# spawns a container (ADR-005). The agent has create/get/list/watch/delete on
+# pods in openshell-agent only; a spawned pod runs in the same namespace and
+# mounts the shared RWX workspace at /work, runs as uid/gid 1000.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: example-spawn
+  namespace: openshell-agent
+  labels:
+    openshell.io/spawned-by: openshell-agent
+spec:
+  restartPolicy: OnFailure
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+  containers:
+    - name: spawned
+      image: openshell-config
+      imagePullPolicy: IfNotPresent
+      command: ["true"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: workspace
+          mountPath: /work
+  volumes:
+    - name: workspace
+      persistentVolumeClaim:
+        claimName: openshell-workspace
