@@ -12,14 +12,14 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 ## Quick start
 
 1. `./create-openshell-container.sh <sandbox-name>` — builds the image, provisions the host workspace, creates the sandbox (detached) and generates the key. It prints the public key; the sandbox stays running in the background (attach: `openshell sandbox exec <sandbox-name> -- <command>`).
-2. Register the printed public key on the remote (e.g. GitHub: https://github.com/settings/keys) — the one human step.
+2. Register the printed public key on every remote you push to (e.g. GitHub: https://github.com/settings/keys; elbforge.org: user settings → SSH/keys, or a deploy key on `ChaosVibeCoders/rechenknecht.nix`) — the one human step.
 3. Push from `/work`: `ssh git@github.com 'git push origin master'` — no `-i` needed.
 
 ## Baked config
 
 Both are baked into the image and picked up on every boot:
 
-- `ssh.config` (`/home/pi/.ssh/config`) — github.com → `/work/id_rsa`, `IdentitiesOnly yes`, `StrictHostKeyChecking accept-new` (first connect is trust-on-first-use; no `known_hosts` is baked).
+- `ssh.config` (`/home/pi/.ssh/config`) — github.com and elbforge.org → `/work/id_rsa`, `IdentitiesOnly yes`, `StrictHostKeyChecking accept-new` (first connect is trust-on-first-use; no `known_hosts` is baked). elbforge.org hosts the rechenknecht.nix git repo; egress is allowed by the `elbforge_ssh` policy in `policy.yaml` (applies at the next sandbox creation, not retroactively).
 - `git.config` (`/home/pi/.gitconfig`) — `pi <pi@marenz.ee>`.
 - `settings.json` — `defaultProvider: rechenknecht`, `defaultModel: Inkling-2-Mini-UD-Q2_K_XL`.
 - `APPEND_SYSTEM.md` — baked as `/home/pi/.pi/agent/APPEND_SYSTEM.md`, appending to pi's default prompt.

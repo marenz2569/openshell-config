@@ -55,6 +55,18 @@ network_policies:
     binaries:
       - path: /usr/bin/git
 
+  # SSH to elbforge.org — the git remote of the rechenknecht.nix repo.
+  elbforge_ssh:
+    name: elbforge-ssh
+    endpoints:
+      - host: elbforge.org
+        port: 22
+        protocol: tcp
+    binaries:
+      - path: /usr/bin/ssh
+      - path: /usr/bin/ssh-keyscan
+      - path: /usr/bin/git
+
   web_https:
     name: web-https
     endpoints:
