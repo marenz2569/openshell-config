@@ -33,6 +33,11 @@ Both are baked into the image and picked up on every boot:
 
 See `ADRs/adr-004-failure-mode-tests.md` for what must be tested (and where it lives).
 
+Both suites follow the same contract: one line per check (`ok   -`/`not ok -`/`skip -`), a final `# N passed, M failed, K skipped` summary, and exit codes 0 (all pass), 1 (failures), 2 (checks skipped).
+
+- `python3 tests/test_configs.py` — offline static validation of the config (strict YAML schema checks run when PyYAML is available; the rest run everywhere).
+- `bash tests/run_tests.sh` — drives the real setup scripts with stubbed `docker`/`openshell` (and a failing `ssh-keygen` where needed).
+
 ## References
 
 Decision records: `ADRs/`.

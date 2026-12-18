@@ -12,8 +12,12 @@ parsed.
 
 Usage:  python3 tests/test_configs.py
 
-Exits 0 on full success (all checks ran), 2 if some PyYAML-dependent checks
-could not be exercised, 1 on real failure.
+Output contract (shared with tests/run_tests.sh):
+  - each check prints one line: `ok   - <check>` / `not ok - <check>`
+    (`skip - <check>` when a check cannot run),
+  - the suite ends with `# N passed, M failed, K skipped`,
+  - exit codes: 0 — every check passed · 1 — at least one check failed ·
+    2 — some checks could not run (skipped).
 """
 
 import json
@@ -34,7 +38,7 @@ def ok(msg):
 
 def fail(msg):
     failures.append(msg)
-    print(f"FAIL - {msg}")
+    print(f"not ok - {msg}")
 
 
 def skip(msg):
@@ -85,8 +89,6 @@ else:
             weak.append(f"{label}: contextWindow should be a positive int, got {model.get('contextWindow')!r}")
         if not isinstance(model.get("maxTokens"), int) or isinstance(model.get("maxTokens"), bool) or model.get("maxTokens", 0) <= 0:
             weak.append(f"{label}: maxTokens should be a positive int, got {model.get('maxTokens')!r}")
-        if not isinstance(model.get("contextWindow"), int) and not isinstance(model.get("maxTokens"), int):
-            pass
     if weak:
         fail("model entries are malformed: " + "; ".join(weak))
     else:
@@ -152,6 +154,7 @@ for pattern in (".ssh/", "id_rsa", "*.pem", "*.key"):
         ok(f".gitignore ignores {pattern!r}")
     else:
         fail(f".gitignore ignores {pattern!r} key material")
+
 
 def file_contains(fname, needle):
     text = rel(fname).read_text()
