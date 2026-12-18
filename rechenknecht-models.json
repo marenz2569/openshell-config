@@ -10,10 +10,12 @@
       },
       "models": [
         {
-          "id": "Qwen3.8-27B-GSQ-RCO",
-          "name": "Qwen 3.8 27B",
+          "id": "Qwen4-35B-A3B-GSQ-RCO",
+          "name": "Qwen4-35B-A3B GSQ-RCO",
+          "reasoning": true,
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "contextWindow": 102400,
           "maxTokens": 8192
@@ -21,26 +23,33 @@
         {
           "id": "Dory1.0-4B-Q5_K_M",
           "name": "Dory1.0-4B-Q5_K_M",
+          "reasoning": true,
           "input": [
             "text"
           ],
           "contextWindow": 262144,
-	  "maxTokens": 8192
+          "maxTokens": 8192
         },
         {
           "id": "Inkling-2-Mini-UD-Q2_K_XL",
           "name": "Inkling-2-Mini-UD-Q2_K_XL",
-          "input": ["text"],
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
           "contextWindow": 131072,
-	  "maxTokens": 8192
+          "maxTokens": 8192
         },
         {
-          "id": "Strata-HotRod Qwen3.8-Flash-Next IQ2_XS",
+          "id": "strata",
           "name": "Strata-HotRod Qwen3.8-Flash-Next IQ2_XS",
           "reasoning": true,
-          "input": ["text"],
+          "input": [
+            "text"
+          ],
           "contextWindow": 262144,
-	  "maxTokens": 32768
+          "maxTokens": 32768
         }
       ]
     }
