@@ -58,7 +58,10 @@ echo "==> 1. Building runtime image: $IMAGE_NAME"
 docker build -t "$IMAGE_NAME" "$REPO_DIR"
 
 echo "==> 2. Provisioning persistent host workspace: $WORKSPACE_ROOT/$SANDBOX_NAME"
-mkdir -p "$WORKSPACE_ROOT/$SANDBOX_NAME"
+if ! mkdir_out=$(mkdir -p "$WORKSPACE_ROOT/$SANDBOX_NAME" 2>&1); then
+  echo "error: cannot create workspace $WORKSPACE_ROOT/$SANDBOX_NAME ($mkdir_out)" >&2
+  exit 1
+fi
 export WORKSPACE="$WORKSPACE_ROOT/$SANDBOX_NAME"
 
 echo "==> 3. Creating sandbox/container $SANDBOX_NAME with the workspace wired in"

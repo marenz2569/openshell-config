@@ -3,10 +3,10 @@
 # debug-refuses-workspace.sh — reproduce the "refuses a workspace that cannot
 # be created" failure in isolation and print full diagnostics.
 #
-# The suite (tests/run_tests.sh) checks assertion 69: after a workspace path
+# The suite (tests/run_tests.sh) checks the workspace-refuse case: after a workspace path
 # that cannot be created is passed as WORK, generate-ssh-key.sh must exit
 # non-zero and its error must mention the broken path.  The suite reports
-# "not ok 69" when the captured message does not contain the broken path —
+# "not ok" when the captured message does not contain the broken path —
 # this reproducer dumps the real message so the failure is visible without guessing.
 #
 # Usage:  bash tests/debug-refuses-workspace.sh
@@ -20,8 +20,8 @@
 #   message instead of the raw mkdir output. This script reproduces the case
 #   in isolation and dumps environment + raw message so the failure is visible
 #   without guessing. Kept for manual use — it is intentionally NOT wired
-#   into CI (the suite in tests/run_tests.sh is the gate, and assertion 69
-#   already fails loud with the path in the output).
+#   into CI (the suite in tests/run_tests.sh is the gate, and the
+#   workspace-refuse asserts already fail loud with the path in the output).
 
 set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

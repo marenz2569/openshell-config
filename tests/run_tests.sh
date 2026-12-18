@@ -180,6 +180,16 @@ assert_contains "openshell ran" "$(cat "$LOG_OPENSHELL" 2>/dev/null)" "sandbox c
 assert_absent "ssh key never written" "$WORKSPACE_ROOT/test-key-fail/.ssh/id_rsa"
 assert_not_contains "no public key printed on failure" "$out" "==> Done"
 
+reset_logs
+echo "== create: refuses an uncreatable workspace root =="
+ROOT_OUT="$TMP/not-a-root"
+cat > "$ROOT_OUT" <<< "i am a regular file"
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" WORKSPACE_ROOT="$ROOT_OUT/sub" SANDBOX_NAME="test-root-fail" bash "$CREATE" 2>&1)"
+code=$?
+[[ "$code" != "0" ]] && pass "workspace root that is a regular file is refused" || fail "workspace root that is a regular file is refused (got 0)"
+assert_contains "error names the broken path" "$out" "$ROOT_OUT/sub"
+assert_absent "openshell never ran" "$LOG_OPENSHELL"
+
 # Happy path ───────────────────────────────────────────────────────────────────
 reset_logs
 fresh_workspace_root
