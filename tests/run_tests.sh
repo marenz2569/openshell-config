@@ -13,11 +13,17 @@
 #     `openshell sandbox delete`,
 #   - generate-ssh-key provisions a 4096-bit RSA key with strict permissions,
 #     is idempotent, repairs a missing public key, never overwrites an existing
-#     SSH config and refuses a workspace that cannot be created.
+#     SSH config and refuses a workspace that cannot be created,
+#   - the Kubernetes scripts (ADR-005) reject invalid names, namespaces and
+#     storage classes before anything touches the cluster, abort when the
+#     credential secret is missing, abort on apply failures before the key step,
+#     and on delete remove only the sandbox pod — never the RWX PVC, namespace,
+#     RBAC or quota.
 #
-# The real scripts are driven with stub `docker`/`openshell` (and, where needed,
-# a stub `ssh-keygen`) so nothing builds an image, touches the network or writes
-# into a real workspace. Keys live under mktemp -d and are removed on exit.
+# The real scripts are driven with stub `docker`/`openshell`/`kubectl` (and,
+# where needed, a stub `ssh-keygen`) so nothing builds an image, touches the
+# network, talks to a cluster or writes into a real workspace. Keys live under
+# mktemp -d and are removed on exit.
 #
 # Usage:  bash tests/run_tests.sh
 #
@@ -102,6 +108,14 @@ assert_file() { # label path
     if [[ -f "$path" ]]; then ok "$label"; else fail "$label (missing file $path)"; fi
 }
 
+assert_order() { # label hay needle_before needle_after
+    local label="$1" hay="$2" a="$3" b="$4"
+    local ia ib
+    ia="$(grep -bo -- "$a" <<< "$hay" | head -1 | cut -d: -f1)"
+    ib="$(grep -bo -- "$b" <<< "$hay" | head -1 | cut -d: -f1)"
+    if [[ -n "$ia" && -n "$ib" && "$ia" -lt "$ib" ]]; then ok "$label"; else fail "$label ($a must precede $b)"; fi
+}
+
 # --- stubs ────────────────────────────────────────────────────────----------
 
 STUB="$TMP/bin"
@@ -122,7 +136,28 @@ echo "openshell \$*" >> "$LOG_OPENSHELL"
 exit "\${OPENSHELL_STUB_EXIT:-0}"
 EOF
 
-chmod +x "$STUB/docker" "$STUB/openshell"
+LOG_KUBECTL="$TMP/log.kubectl"
+cat > "$STUB/kubectl" <<EOF
+#!/bin/bash
+echo "kubectl \$*" >> "$LOG_KUBECTL"
+if [[ -n "\${KUBECTL_FAIL_ON:-}" && "\$*" == *"\${KUBECTL_FAIL_ON:-}"* ]]; then
+  echo "kubectl stub: simulated failure on: \$*" >&2
+  exit 1
+fi
+if [[ "\${KUBECTL_STUB_EXIT:-0}" != "0" ]]; then exit "\${KUBECTL_STUB_EXIT:-0}"; fi
+# The SSH-key step pipes generate-ssh-key.sh into the sandbox pod; pretend the
+# key lands on the PVC and print a stub public key so the create script prints it.
+if [[ "\$*" == *"bash -s"* ]]; then
+  echo "==> Generating RSA-4096 SSH key — run once"
+  echo "==> Public key (register this with the remote before pushing):"
+  echo "ssh-rsa AAAAstubkey openshell-tests"
+fi
+EOF
+
+chmod +x "$STUB/docker" "$STUB/openshell" "$STUB/kubectl"
+
+STUB_NO_KUBE="$TMP/bin-nokubectl"
+mkdir -p "$STUB_NO_KUBE"
 
 STUB_KEY_FAIL="$TMP/bin-keyfail"
 mkdir -p "$STUB_KEY_FAIL"
@@ -136,7 +171,7 @@ chmod +x "$STUB_KEY_FAIL/ssh-keygen"
 HAPPY_PATH="$STUB:/usr/bin:/bin"
 KEY_FAIL_PATH="$STUB_KEY_FAIL:$STUB:/usr/bin:/bin"
 
-reset_logs() { rm -f "$LOG_DOCKER" "$LOG_OPENSHELL" "$LOG_KEY"; }
+reset_logs() { rm -f "$LOG_DOCKER" "$LOG_OPENSHELL" "$LOG_KEY" "$LOG_KUBECTL"; }
 
 fresh_workspace_root() {
     rm -rf "$WORKSPACE_ROOT"
@@ -261,6 +296,160 @@ if find "$ROOT" -not -path '*/.git/*' \( -name 'id_rsa*' -o -name '.ssh' -o -nam
 else
     ok "repo tree contains no key material"
 fi
+
+# ─────────────────────────────────────────────────────────────────────────────
+# create-openshell-sandbox.sh (ADR-005 — Kubernetes path, stubbed cluster)
+# ─────────────────────────────────────────────────────────────────────────────
+
+SANDBOX_CREATE="$ROOT/create-openshell-sandbox.sh"
+SANDBOX_DELETE="$ROOT/delete-openshell-sandbox.sh"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: invalid sandbox name is rejected before anything touches the cluster =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" STORAGE_CLASS=test-rwx NO_IMAGE_BUILD=1 bash "$SANDBOX_CREATE" "Bad/Name" 2>&1)"
+code=$?
+assert_exit "k8s create invalid name exits 2" "2" "$code"
+assert_contains "k8s create invalid name names the name" "$out" "invalid sandbox name 'Bad/Name'"
+assert_absent "kubectl never ran (invalid name)" "$LOG_KUBECTL"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: invalid namespace is rejected before anything touches the cluster =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" STORAGE_CLASS=test-rwx NO_IMAGE_BUILD=1 K8S_NAMESPACE='BAD;NS' bash "$SANDBOX_CREATE" test-ns-fail 2>&1)"
+code=$?
+assert_exit "k8s create invalid namespace exits 2" "2" "$code"
+assert_contains "k8s create invalid namespace names the namespace" "$out" "invalid namespace 'BAD;NS'"
+assert_absent "kubectl never ran (invalid namespace)" "$LOG_KUBECTL"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: a missing RWX storage class aborts before kubectl runs =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" NO_IMAGE_BUILD=1 bash "$SANDBOX_CREATE" test-class-fail 2>&1)"
+code=$?
+assert_not_zero_exit "k8s create without STORAGE_CLASS aborts" "$code"
+assert_contains "storage class error names STORAGE_CLASS" "$out" "STORAGE_CLASS must name an RWX-capable storage class"
+assert_absent "kubectl never ran (missing storage class)" "$LOG_KUBECTL"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: missing kubectl aborts before any cluster call =="
+out="$(env -i PATH="$STUB_NO_KUBE:/usr/bin:/bin" HOME="$HOME" STORAGE_CLASS=test-rwx NO_IMAGE_BUILD=1 bash "$SANDBOX_CREATE" test-nokubectl 2>&1)"
+code=$?
+assert_not_zero_exit "k8s create without kubectl aborts" "$code"
+assert_contains "missing kubectl error names kubectl" "$out" "kubectl must be installed"
+assert_absent "no log written without kubectl" "$LOG_KUBECTL"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: image build failure aborts before the cluster is touched =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" STORAGE_CLASS=test-rwx DOCKER_STUB_EXIT=1 bash "$SANDBOX_CREATE" test-k8s-build-fail 2>&1)"
+code=$?
+assert_not_zero_exit "k8s create aborts on docker build failure" "$code"
+assert_contains "docker build attempted" "$(cat "$LOG_DOCKER" 2>/dev/null)" "docker build"
+assert_absent "kubectl never ran after build failure" "$LOG_KUBECTL"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: a missing credential secret aborts before provisioning runs =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" STORAGE_CLASS=test-rwx NO_IMAGE_BUILD=1 KUBECTL_FAIL_ON='get secret' bash "$SANDBOX_CREATE" test-secret-fail 2>&1)"
+code=$?
+assert_not_zero_exit "k8s create aborts on missing secret" "$code"
+assert_contains "secret error names the secret" "$out" "rechenknecht-api-key"
+assert_contains "namespace was applied before the secret check" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "apply -f $ROOT/k8s/namespace.yaml"
+assert_not_contains "RBAC never applied after missing secret" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "k8s/role.yaml"
+assert_not_contains "no exec after missing secret" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "exec deploy/"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: an RBAC apply failure aborts before the pod and key steps =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" STORAGE_CLASS=test-rwx NO_IMAGE_BUILD=1 KUBECTL_FAIL_ON='k8s/role.yaml' bash "$SANDBOX_CREATE" test-apply-fail 2>&1)"
+code=$?
+assert_not_zero_exit "k8s create aborts on apply failure" "$code"
+assert_contains "secret check passed before the failed apply" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "get secret rechenknecht-api-key"
+assert_contains "failed apply names role.yaml" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "apply -f $ROOT/k8s/role.yaml"
+assert_not_contains "pvc never applied after RBAC failure" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "apply -f -"
+assert_not_contains "no exec after apply failure" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "exec deploy/"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: SSH key exec failure aborts before any public key is printed =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" STORAGE_CLASS=test-rwx NO_IMAGE_BUILD=1 KUBECTL_FAIL_ON='exec deploy' bash "$SANDBOX_CREATE" test-exec-fail 2>&1)"
+code=$?
+assert_not_zero_exit "k8s create aborts on key exec failure" "$code"
+assert_contains "exec was attempted" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "exec deploy/test-exec-fail"
+assert_not_contains "no done message on key failure" "$out" "==> Done"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s create: happy path applies in order and prints the public key =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" STORAGE_CLASS=test-rwx NO_IMAGE_BUILD=1 bash "$SANDBOX_CREATE" test-k8s-happy 2>&1)"
+code=$?
+assert_exit "k8s happy path exits 0" "0" "$code"
+log="$(cat "$LOG_KUBECTL" 2>/dev/null)"
+assert_contains "k8s happy applies its own namespace" "$log" "apply -f $ROOT/k8s/namespace.yaml"
+assert_contains "k8s happy checks the credential secret" "$log" "get secret rechenknecht-api-key"
+assert_order "namespace applied before the secret check" "$log" "k8s/namespace.yaml" "get secret"
+assert_contains "k8s happy applies the service account" "$log" "apply -f $ROOT/k8s/serviceaccount.yaml"
+assert_contains "k8s happy applies the Role" "$log" "apply -f $ROOT/k8s/role.yaml"
+assert_contains "k8s happy applies the RoleBinding" "$log" "apply -f $ROOT/k8s/rolebinding.yaml"
+assert_contains "k8s happy applies the rendered PVC manifest" "$log" "apply -f -"
+assert_order "secret check precedes RBAC apply" "$log" "get secret" "apply -f $ROOT/k8s/role.yaml"
+assert_contains "k8s happy applies the quota" "$log" "apply -f $ROOT/k8s/resourcequota.yaml"
+assert_contains "k8s happy applies the sandbox pod" "$log" "apply -f -"
+assert_order "pod apply precedes the key exec" "$log" "resourcequota.yaml" "exec deploy/test-k8s-happy"
+assert_contains "key exec pipes generate-ssh-key.sh with WORK=/work" "$log" "exec deploy/test-k8s-happy"
+assert_contains "key exec runs as WORK=/work on the PVC" "$log" "WORK=/work"
+assert_contains "k8s happy prints the public key" "$out" "ssh-rsa"
+assert_contains "k8s happy prints the done message" "$out" "==> Done"
+assert_contains "k8s happy names the RWX storage class" "$out" "class test-rwx"
+assert_contains "k8s happy names the namespace" "$out" "openshell-agent"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# delete-openshell-sandbox.sh
+# ─────────────────────────────────────────────────────────────────────────────
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s delete: invalid sandbox name is rejected before anything touches the cluster =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" bash "$SANDBOX_DELETE" "bad/NAME" 2>&1)"
+code=$?
+assert_exit "k8s delete invalid name exits 2" "2" "$code"
+assert_contains "k8s delete invalid name names the name" "$out" "invalid sandbox name 'bad/NAME'"
+assert_absent "kubectl never ran (invalid name)" "$LOG_KUBECTL"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s delete: missing kubectl aborts before any cluster call =="
+out="$(env -i PATH="$STUB_NO_KUBE:/usr/bin:/bin" HOME="$HOME" bash "$SANDBOX_DELETE" test-k8s-nodocker 2>&1)"
+code=$?
+assert_not_zero_exit "k8s delete without kubectl aborts" "$code"
+assert_contains "k8s delete missing kubectl error names kubectl" "$out" "kubectl must be installed"
+assert_absent "no log written without kubectl (delete)" "$LOG_KUBECTL"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s delete: a failing delete aborts the script =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" KUBECTL_FAIL_ON='delete deployment' bash "$SANDBOX_DELETE" test-k8s-del-fail 2>&1)"
+code=$?
+assert_not_zero_exit "k8s delete aborts on cluster failure" "$code"
+assert_contains "delete was attempted" "$(cat "$LOG_KUBECTL" 2>/dev/null)" "delete deployment test-k8s-del-fail"
+assert_not_contains "no done message on delete failure" "$out" "==> Done"
+
+reset_logs
+mkdir -p "$HOME"
+echo "== k8s delete: removes only the sandbox pod, never the persistent workspace =="
+out="$(env -i PATH="$HAPPY_PATH" HOME="$HOME" bash "$SANDBOX_DELETE" test-k8s-happy-del 2>&1)"
+code=$?
+assert_exit "k8s delete happy path exits 0" "0" "$code"
+log="$(cat "$LOG_KUBECTL" 2>/dev/null)"
+assert_contains "k8s delete targets the sandbox deployment" "$log" "delete deployment test-k8s-happy-del"
+assert_contains "k8s delete is no-op when the pod is already gone" "$log" "--ignore-not-found"
+assert_not_contains "k8s delete never deletes the PVC" "$log" "delete pvc"
+assert_not_contains "k8s delete never deletes the namespace" "$log" "delete namespace"
+assert_not_contains "k8s delete never deletes the Role" "$log" "delete role"
+assert_contains "k8s delete reports the retained workspace" "$out" "openshell-workspace"
+assert_contains "k8s delete names the namespace" "$out" "openshell-agent"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # generate-ssh-key.sh
