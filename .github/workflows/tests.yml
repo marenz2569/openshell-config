@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y shellcheck
-          shellcheck create-openshell-container.sh delete-openshell-container.sh generate-ssh-key.sh
+          shellcheck create-openshell-container.sh delete-openshell-container.sh generate-ssh-key.sh create-openshell-sandbox.sh delete-openshell-sandbox.sh
 
   build-image:
     name: Build the runtime image (smoke)
@@ -59,5 +59,7 @@ jobs:
             node --version
             git --version
             ssh -V
+            command -v kubectl >/dev/null
+            kubectl version --client
             echo "image smoke test passed"
           '
