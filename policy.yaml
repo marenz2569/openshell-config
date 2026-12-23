@@ -20,25 +20,31 @@ landlock:
   compatibility: hard_requirement
 network_policies:
 
+  # Every git host has the same shape:
+  #   * one SSH policy  (port 22 / tcp, ssh binaries)
+  #   * one HTTPS policy (port 443 / rest, enforced read-only Git Smart HTTP rules)
+  # where the host has git remotes over HTTPS.
+  # The shared blocks below are anchored exactly once and aliased by every
+  # policy that uses them — the shapes can only differ in `name` and `host`.
   github_ssh:
     name: github-ssh
     endpoints:
       - host: github.com
         port: 22
         protocol: tcp
-    binaries:
+    binaries: &git_ssh_binaries
       - path: /usr/bin/ssh
       - path: /usr/bin/ssh-keyscan
       - path: /usr/bin/git
 
-  github_ssh_over_https:
-    name: github-ssh-over-https
+  github_https:
+    name: github-https
     endpoints:
       - host: github.com
         port: 443
         protocol: rest
         enforcement: enforce
-        rules:
+        rules: &git_https_rules
           # Git Smart HTTP read-only: allow clone, fetch, pull
           # Discovery (query string is included in path matching)
           - allow:
@@ -48,24 +54,39 @@ network_policies:
           - allow:
               method: POST
               path: "/**/git-upload-pack"
-          # Data transfer for writes
+          # Data transfer for writes (git push over HTTPS) — deliberately disabled:
+          # pushes go over ssh.
           # - allow:
           #    method: POST
           #    path: "/**/git-receive-pack"
-    binaries:
+    binaries: &git_binaries
       - path: /usr/bin/git
 
-  # SSH to elbforge.org — the git remote of the rechenknecht.nix repo.
   elbforge_ssh:
     name: elbforge-ssh
     endpoints:
       - host: elbforge.org
         port: 22
         protocol: tcp
-    binaries:
-      - path: /usr/bin/ssh
-      - path: /usr/bin/ssh-keyscan
-      - path: /usr/bin/git
+    binaries: *git_ssh_binaries
+
+  gitea_ssh:
+    name: gitea-ssh
+    endpoints:
+      - host: gitea.c3d2.de
+        port: 22
+        protocol: tcp
+    binaries: *git_ssh_binaries
+
+  gitea_https:
+    name: gitea-https
+    endpoints:
+      - host: gitea.c3d2.de
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules: *git_https_rules
+    binaries: *git_binaries
 
   web_https:
     name: web-https
@@ -76,16 +97,6 @@ network_policies:
         enforcement: enforce
         access: read-write
       - host: api.github.com
-        port: 443
-        protocol: rest
-        enforcement: enforce
-        access: read-write
-      - host: github.com
-        port: 443
-        protocol: rest
-        enforcement: enforce
-        access: read-write
-      - host: gitea.c3d2.de
         port: 443
         protocol: rest
         enforcement: enforce

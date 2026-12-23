@@ -163,36 +163,53 @@ def file_contains(fname, needle):
     else:
         fail(f"{fname} should contain {needle!r}")
 
-file_contains("ssh.config", "Host github.com")
+# GIT_HOSTS is the single source of truth driving the git-host checks: which
+# hosts are git remotes, and over which protocols they may be reached. SSH is
+# always present (pushes go over ssh); HTTPS is read-only Git Smart HTTP
+# (clone/fetch/pull) and only present for hosts whose repo is reachable over
+# HTTPS.
+GIT_HOSTS = {
+    "github.com":    {"ssh": True, "https": True},
+    "elbforge.org":  {"ssh": True, "https": False},
+    "gitea.c3d2.de": {"ssh": True, "https": True},
+}
+NON_GIT_HTTPS_HOSTS = ("google.com", "api.github.com")
+
+for host in GIT_HOSTS:
+    file_contains("ssh.config", f"Host {host}")
 file_contains("ssh.config", "IdentitiesOnly yes")
 file_contains("ssh.config", "StrictHostKeyChecking accept-new")
 file_contains("ssh.config", "IdentityFile /work/id_rsa")
-file_contains("ssh.config", "Host elbforge.org")
 file_contains("git.config", "pi@marenz.ee")
 file_contains("APPEND_SYSTEM.md", "/work")
 
-# The elbforge.org block must reuse the workspace key (never baked key material).
+# Each git-host block in ssh.config must reuse the workspace key (never baked
+# key material).
 ssh_text = rel("ssh.config").read_text()
-elb_block = re.search(r"^Host elbforge\.org\b.*?(?=^Host\b|\Z)", ssh_text, re.S | re.M)
-if elb_block and "IdentityFile /work/id_rsa" in elb_block.group(0):
-    ok("ssh.config elbforge.org block uses IdentityFile /work/id_rsa")
-else:
-    fail("ssh.config elbforge.org block must set IdentityFile /work/id_rsa")
+for host in GIT_HOSTS:
+    block = re.search(rf"^Host {re.escape(host)}\b.*?(?=^Host\b|\Z)", ssh_text, re.S | re.M)
+    if block and "IdentityFile /work/id_rsa" in block.group(0):
+        ok(f"ssh.config {host} block uses IdentityFile /work/id_rsa")
+    else:
+        fail(f"ssh.config {host} block must set IdentityFile /work/id_rsa")
 
-# policy.yaml must whitelist elbforge.org:22/tcp so SSH to the rechenknecht
-# git remote is possible (checked without PyYAML so it runs everywhere).
+# policy.yaml must whitelist every SSH-enabled git host at 22/tcp so SSH to
+# the remotes is possible (checked without PyYAML so it runs everywhere).
 policy_text = rel("policy.yaml").read_text()
 lines = policy_text.splitlines()
-elb_whitelisted = any(
-    re.match(r"^\s*-\s*host:\s*elbforge\.org\s*$", line)
-    and "port: 22" in "\n".join(lines[i : i + 4])
-    and "protocol: tcp" in "\n".join(lines[i : i + 4])
-    for i, line in enumerate(lines)
-)
-if elb_whitelisted:
-    ok("policy.yaml whitelists elbforge.org:22 (tcp) for SSH")
-else:
-    fail("policy.yaml should whitelist elbforge.org:22/tcp (SSH to the rechenknecht git remote)")
+for host, spec in GIT_HOSTS.items():
+    if not spec["ssh"]:
+        continue
+    whitelisted = any(
+        re.match(rf"^\s*-\s*host:\s*{re.escape(host)}\s*$", line)
+        and "port: 22" in "\n".join(lines[i : i + 4])
+        and "protocol: tcp" in "\n".join(lines[i : i + 4])
+        for i, line in enumerate(lines)
+    )
+    if whitelisted:
+        ok(f"policy.yaml whitelists {host}:22 (tcp) for SSH")
+    else:
+        fail(f"policy.yaml should whitelist {host}:22/tcp (SSH to {host})")
 
 # --------------------------------------------------------------------------
 # YAML files: strict schema checks when PyYAML is available (CI).
@@ -235,14 +252,129 @@ if yaml:
         fail("policy.yaml network_policies must be a non-empty mapping")
     else:
         ok(f"policy.yaml network_policies has {len(nps)} policies")
-        elb_policies = [
-            name for name, entry in nps.items()
-            if any(ep.get("host") == "elbforge.org" for ep in (entry.get("endpoints") or []))
-        ]
-        if elb_policies:
-            ok(f"policy.yaml has an elbforge.org network policy: {elb_policies}")
+        def policies_for(host, port):
+            """Return (name, entry) for policies covering host:port, or None."""
+            for name, entry in nps.items():
+                for ep in entry.get("endpoints") or []:
+                    if ep.get("host") == host and ep.get("port") == port:
+                        return name, entry
+            return None, None
+
+        def binaries_of(entry):
+            return sorted(
+                b.get("path") if isinstance(b, dict) else str(b)
+                for b in (entry.get("binaries") or [])
+            )
+
+        def endpoint_of_host(entry, host):
+            return [ep for ep in (entry.get("endpoints") or []) if ep.get("host") == host]
+
+        # Each SSH-enabled git host must have an SSH policy of the unified
+        # shape: port 22 / tcp, ssh+git binaries — identical to every other
+        # host's SSH policy (only name/host differ).
+        ssh_signatures = {}
+        for host, spec in GIT_HOSTS.items():
+            if not spec["ssh"]:
+                continue
+            name, entry = policies_for(host, 22)
+            if not name:
+                fail(f"policy.yaml has no SSH policy for {host}")
+                continue
+            eps = endpoint_of_host(entry, host)
+            ep_fail = []
+            if len(eps) != 1:
+                ep_fail.append(f"expected exactly 1 endpoint for {host}, got {len(eps)}")
+            else:
+                ep = eps[0]
+                if ep.get("protocol") != "tcp":
+                    ep_fail.append("port 22 policy must use protocol tcp")
+            binaries = binaries_of(entry)
+            for needed in ("/usr/bin/ssh", "/usr/bin/git"):
+                if needed not in binaries:
+                    ep_fail.append(f"SSH policy missing binary {needed}")
+            if ep_fail:
+                fail(f"policy.yaml {name} ({host}): {'; '.join(ep_fail)}")
+                continue
+            ssh_signatures[host] = ([eps[0].get("port"), eps[0].get("protocol")], binaries)
+            ok(f"policy.yaml {name} covers {host}:22 (tcp) with ssh+git binaries")
+
+        if ssh_signatures:
+            distinct = set(str(s) for s in ssh_signatures.values())
+            if len(distinct) == 1:
+                ok("policy.yaml SSH policies are structurally identical (only name/host differ)")
+            else:
+                fail("policy.yaml SSH policies must share one shape (the unified skeleton)")
+
+        # HTTPS: read-only Git Smart HTTP (GET info/refs + POST git-upload-pack),
+        # enforced — identical shape for every HTTPS-enabled git host.
+        https_signatures = {}
+        for host, spec in GIT_HOSTS.items():
+            if not spec["https"]:
+                continue
+            name, entry = policies_for(host, 443)
+            if not name:
+                fail(f"policy.yaml has no HTTPS policy for {host}")
+                continue
+            eps = endpoint_of_host(entry, host)
+            ep_fail = []
+            if len(eps) != 1:
+                ep_fail.append(f"expected exactly 1 endpoint for {host}, got {len(eps)}")
+            else:
+                ep = eps[0]
+                if ep.get("protocol") != "rest":
+                    ep_fail.append("HTTPS policy must use protocol rest")
+                if ep.get("enforcement") != "enforce":
+                    ep_fail.append("HTTPS policy must use enforcement enforce")
+                rules = ep.get("rules") or []
+                if not any(r.get("allow", {}).get("method") == "GET" for r in rules):
+                    ep_fail.append("HTTPS policy must allow GET (discovery)")
+                if not any(r.get("allow", {}).get("method") == "POST" for r in rules):
+                    ep_fail.append("HTTPS policy must allow POST (data transfer)")
+                if any("git-receive-pack" in str(r) for r in rules):
+                    ep_fail.append("HTTPS policy must not allow git-receive-pack (pushes go over SSH)")
+            binaries = binaries_of(entry)
+            if binaries != ["/usr/bin/git"]:
+                ep_fail.append(f"HTTPS policy must carry only git binaries, got {binaries}")
+            if ep_fail:
+                fail(f"policy.yaml {name} ({host}): {'; '.join(ep_fail)}")
+                continue
+            https_signatures[host] = (
+                [eps[0].get("port"), eps[0].get("protocol"), eps[0].get("enforcement")],
+                str(eps[0].get("rules")),
+                binaries,
+            )
+            ok(f"policy.yaml {name} covers {host}:443 (rest, enforced, read-only)")
+        if https_signatures:
+            distinct = set(str(s) for s in https_signatures.values())
+            if len(distinct) == 1:
+                ok("policy.yaml HTTPS policies are structurally identical (only name/host differ)")
+            else:
+                fail("policy.yaml HTTPS policies must share one shape (the unified skeleton)")
+
+        # web_https is for non-git hosts only — git hosts must live in their
+        # dedicated policies (and web_https must not re-permit them).
+        web = nps.get("web_https")
+        web_hosts = set()
+        if isinstance(web, dict):
+            for ep in web.get("endpoints") or []:
+                if ep.get("host"):
+                    web_hosts.add(ep["host"])
+        git_hosts_present = web_hosts & set(GIT_HOSTS)
+        if git_hosts_present:
+            fail(f"web_https must not list git hosts (use dedicated policies): {sorted(git_hosts_present)}")
+        elif "web_https" not in nps:
+            fail("policy.yaml has no web_https policy for non-git hosts")
         else:
-            fail("policy.yaml network_policies should include an elbforge.org endpoint")
+            expected = set(NON_GIT_HTTPS_HOSTS)
+            missing = expected - web_hosts
+            extra = web_hosts - expected
+            if not missing and not extra:
+                ok("web_https lists exactly the non-git HTTPS hosts")
+            else:
+                msgs = []
+                if missing: msgs.append(f"missing {sorted(missing)}")
+                if extra: msgs.append(f"unexpected {sorted(extra)}")
+                fail(f"web_https hosts mismatch: {'; '.join(msgs)}")
         for name, policy_entry in nps.items():
             entry_fail = []
             if not policy_entry.get("name"):

@@ -68,7 +68,7 @@ echo "==> SSH key provisioned in /work"
 echo "    Private key (via symlink): $WORK/$ID"
 echo "    Public key: $WORK/.ssh/${ID}.pub"
 
-# Wire the git remotes (github.com, elbforge.org) at the workspace key so
+# Wire the git remotes (github.com, elbforge.org, gitea.c3d2.de) at the workspace key so
 # ssh/git pick it up automatically. Only create the config if it is missing —
 # never overwrite an existing one.
 CONF="$HOME/.ssh/config"
@@ -90,9 +90,17 @@ Host elbforge.org
     IdentityFile $WORK/$ID
     IdentitiesOnly yes
     StrictHostKeyChecking accept-new
+
+Host gitea.c3d2.de
+    HostName gitea.c3d2.de
+    User git
+    Port 22
+    IdentityFile $WORK/$ID
+    IdentitiesOnly yes
+    StrictHostKeyChecking accept-new
 EOF
   chmod 600 "$CONF"
-  echo "==> Wrote default SSH config: github.com + elbforge.org -> $WORK/$ID"
+  echo "==> Wrote default SSH config: github.com + elbforge.org + gitea.c3d2.de -> $WORK/$ID"
 else
   echo "==> SSH config already present at $CONF; leaving it untouched"
 fi

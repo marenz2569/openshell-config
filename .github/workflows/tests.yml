@@ -47,6 +47,8 @@ jobs:
             set -euo pipefail
             test -f /home/pi/.ssh/config
             grep -q "Host github.com" /home/pi/.ssh/config
+            grep -q "Host elbforge.org" /home/pi/.ssh/config
+            grep -q "Host gitea.c3d2.de" /home/pi/.ssh/config
             grep -q "IdentityFile /work/id_rsa" /home/pi/.ssh/config
             test -f /home/pi/.gitconfig
             grep -q "pi@marenz.ee" /home/pi/.gitconfig
