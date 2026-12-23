@@ -12,8 +12,8 @@
 #   - delete tolerates a failing `docker rm -f` (best-effort) but not a failing
 #     `openshell sandbox delete`,
 #   - generate-ssh-key provisions a 4096-bit RSA key with strict permissions,
-#     is idempotent, repairs a missing public key, never overwrites an existing
-#     SSH config and refuses a workspace that cannot be created.
+#     is idempotent, repairs a missing public key and refuses a workspace that
+#     cannot be created.
 #
 # The real scripts are driven with stub `docker`/`openshell` (and, where needed,
 # a stub `ssh-keygen`) so nothing builds an image, touches the network or writes
@@ -241,12 +241,6 @@ assert_exit "key is RSA-4096" "4096" "$bits"
 assert_contains "stdout prints the public key for registration" "$out" "ssh-rsa"
 assert_contains "stdout prints the done message" "$out" "==> Done"
 assert_contains "stdout prints the workspace path" "$out" "$WS"
-assert_contains "ssh config written with the right IdentityFile" "$(cat "$HOME/.ssh/config" 2>/dev/null)" "IdentityFile $WS/id_rsa"
-for host in github.com elbforge.org gitea.c3d2.de; do
-    assert_contains "ssh config covers $host (create)" "$(cat "$HOME/.ssh/config" 2>/dev/null)" "Host $host"
-done
-assert_contains "ssh config grants accept-new" "$(cat "$HOME/.ssh/config" 2>/dev/null)" "StrictHostKeyChecking accept-new"
-assert_perms "ssh config is 600" "$HOME/.ssh/config" "600"
 if [[ -L "$WS/id_rsa" ]]; then ok "id_rsa symlink exists"; else fail "id_rsa symlink exists"; fi
 target="$(readlink "$WS/id_rsa" 2>/dev/null)"
 assert_exit "id_rsa symlink is relative" ".ssh/id_rsa" "$target"
@@ -278,12 +272,6 @@ if [[ "$(readlink "$GWS/id_rsa")" == ".ssh/id_rsa" ]]; then ok "symlink is relat
 assert_contains "public key is ssh-rsa" "$(cat "$GWS/.ssh/id_rsa.pub")" "ssh-rsa"
 bits="$(write_key_pub_bits "$GWS/.ssh/id_rsa.pub" 2>/dev/null)"
 assert_exit "key is RSA-4096" "4096" "$bits"
-assert_contains "ssh config uses the workspace key" "$(cat "$GHOME/.ssh/config" 2>/dev/null)" "IdentityFile $GWS/id_rsa"
-for host in github.com elbforge.org gitea.c3d2.de; do
-    assert_contains "ssh config written (generate) for $host" "$(cat "$GHOME/.ssh/config" 2>/dev/null)" "Host $host"
-done
-assert_contains "ssh config grants accept-new (generate)" "$(cat "$GHOME/.ssh/config" 2>/dev/null)" "StrictHostKeyChecking accept-new"
-assert_perms "ssh config is 600" "$GHOME/.ssh/config" "600"
 
 echo "== generate: idempotent — does not regenerate the key =="
 before="$(sha256sum "$GWS/.ssh/id_rsa")"
@@ -303,21 +291,6 @@ assert_exit "repair exits 0" "0" "$code"
 after_pub="$(cat "$GWS/.ssh/id_rsa.pub" 2>/dev/null)"
 if [[ "$before_pub" == "$after_pub" ]]; then ok "public key re-derived identically"; else fail "public key re-derived identically"; fi
 assert_contains "public key repair message" "$out" "deriving it from the private key"
-
-echo "== generate: never overwrites an existing ssh config =="
-cat > "$GHOME/.ssh/config" <<'EOF'
-Host github.com
-    HostName github.com
-    User git
-    IdentityFile /tmp/marker
-    IdentitiesOnly yes
-    StrictHostKeyChecking accept-new
-EOF
-out="$(env -i PATH="$HAPPY_PATH" HOME="$GHOME" WORK="$GWS" bash "$GENERATE" 2>&1)"
-code=$?
-assert_exit "re-run with config present exits 0" "0" "$code"
-assert_contains "existing config left untouched" "$(cat "$GHOME/.ssh/config" 2>/dev/null)" "IdentityFile /tmp/marker"
-assert_contains "message reports the config was kept" "$out" "leaving it untouched"
 
 echo "== generate: refuses a workspace that cannot be created =="
 OUT_DIR="$TMP/not-a-dir"

@@ -9,5 +9,5 @@
 **Apply / verify:**
 1. Start the sandbox with `./create-openshell-container.sh <name>` — the key is generated automatically (`generate-ssh-key.sh`, idempotent, in the host workspace bound at `/work`).
 2. Register the printed public key on the remote.
-3. Push from `/work`: `ssh -i /work/id_rsa git@github.com 'git push origin master'`.
+3. Push from `/work` — the baked `.ssh/config` (copied into the image at build time) points ssh at the workspace key, so no `-i` is needed: `ssh git@github.com 'git push origin master'`.
 4. After a rebuild or restart, the key and symlink are still present in `/work`.
