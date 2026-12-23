@@ -17,7 +17,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 ## Runtime tools
 
-- `uv` — installed at image-build time (latest release, `/usr/local/bin`). The repo ships a committed uv project (`pyproject.toml` in this repo) with PyYAML for the python tests: `uv sync` creates it, `uv run python tests/test_configs.py` runs them inside it. Access to the PyPI index (pyyaml only, GET/read-only) is granted by `pypi_https` in `policy.yaml` — it takes effect at the next sandbox creation.
+- `uv` — installed at image-build time (latest release, `/usr/local/bin`). The repo ships a committed uv project (`pyproject.toml` in this repo) with PyYAML for the python tests: `uv sync` creates it, `uv run python tests/test_configs.py` runs them inside it. Access to the PyPI index (all packages, GET/read-only; broad enough that any resolvable package downloads, still enforced and uv-binary-only) is granted by `pypi_https` in `policy.yaml` — it takes effect at the next sandbox creation.
 
 ## Baked config
 

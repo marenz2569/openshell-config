@@ -16,6 +16,9 @@ filesystem_policy:
     - /tmp
     - /dev/null
     - /work
+    # uv's cache (the committed uv environment must materialize ~/.cache/uv,
+    # which is outside /work, i.e. outside the default read_write allowlist)
+    - /home/pi/.cache/uv
 landlock:
   compatibility: hard_requirement
 network_policies:
@@ -105,12 +108,13 @@ network_policies:
       - path: /usr/bin/curl
       - path: /usr/local/bin/node
 
-  # PyPI access for the uv environment: the required yaml library for the
-  # static python tests (tests/test_configs.py). uv reads the PyPI simple
-  # index on pypi.org (scoped to pyyaml) and downloads the wheel from
-  # files.pythonhosted.org. Read-only, enforced, and only reachable by
-  # /usr/local/bin/uv (the uv binary at the runtime user's PATH). No push,
-  # no other hosts, no other programs.
+  # PyPI access for the uv environment: the static python tests
+  # (tests/test_configs.py) install PyYAML through the committed uv project
+  # (`uv sync`). uv reads the PyPI simple index on pypi.org (GET-only,
+  # whole-index paths so any resolvable package is fetchable) and downloads the
+  # wheel from files.pythonhosted.org (host-scoped, GET-only). Read-only,
+  # enforced, and only reachable by /usr/local/bin/uv (the uv binary at the
+  # runtime user's PATH). No push, no other hosts, no other programs.
   pypi_https:
     name: pypi-https
     endpoints:
@@ -121,10 +125,10 @@ network_policies:
         rules:
           - allow:
               method: GET
-              path: "/simple/pyyaml*"
+              path: "/simple/**"
           - allow:
               method: GET
-              path: "/pypi/pyyaml*"
+              path: "/pypi/**"
       - host: files.pythonhosted.org
         port: 443
         protocol: rest
