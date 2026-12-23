@@ -13,15 +13,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install PyYAML (for the strict YAML schema checks)
-        # Hard-fail here if PyYAML cannot be imported; the strict checks
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Sync the uv environment (PyYAML for the strict YAML checks)
+        # Hard-fail here if PyYAML cannot be installed; the strict checks
         # must never silently skip in CI.
-        run: |
-          python3 -m pip install --quiet pyyaml
-          python3 -c "import yaml; print('PyYAML', yaml.__version__)"
+        run: uv sync
 
       - name: Static validation of the repo config
-        run: python3 tests/test_configs.py
+        run: uv run python tests/test_configs.py
 
       - name: Script failure-mode tests (stubbed docker/openshell)
         run: bash tests/run_tests.sh
@@ -42,25 +43,7 @@ jobs:
         run: docker build -t openshell-config .
 
       - name: Smoke test the baked config
-        run: |
-          docker run --rm openshell-config bash -c '
-            set -euo pipefail
-            test -f /home/pi/.ssh/config
-            grep -q "Host github.com" /home/pi/.ssh/config
-            grep -q "Host elbforge.org" /home/pi/.ssh/config
-            grep -q "Host gitea.c3d2.de" /home/pi/.ssh/config
-            grep -q "IdentityFile /work/id_rsa" /home/pi/.ssh/config
-            test -f /home/pi/.gitconfig
-            grep -q "pi@marenz.ee" /home/pi/.gitconfig
-            test -f /home/pi/.pi/agent/settings.json
-            test -f /home/pi/.pi/agent/models.json
-            test -f /home/pi/.pi/agent/APPEND_SYSTEM.md
-            grep -q "rechenknecht" /home/pi/.pi/agent/models.json
-            test -d /work && [ -w /work ]
-            [ "$(id -u)" = "1000" ]
-            node --version
-            git --version
-            ssh -V
-            uv --version
-            echo "image smoke test passed"
-          '
+        # The checks live in the repo (tests/smoke-test.sh); the repo is
+        # mounted read-only into the container so the image never carries
+        # test files.
+        run: docker run --rm -v "$PWD:/repo:ro" openshell-config bash /repo/tests/smoke-test.sh

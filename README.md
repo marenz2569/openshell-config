@@ -17,7 +17,7 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 
 ## Runtime tools
 
-- `uv` — installed at image-build time (latest release, `/usr/local/bin`). Create a new uv project with the yaml library, e.g. `uv init` + `uv add pyyaml` in `/work`.
+- `uv` — installed at image-build time (latest release, `/usr/local/bin`). The repo ships a committed uv project (`pyproject.toml` in this repo) with PyYAML for the python tests: `uv sync` creates it, `uv run python tests/test_configs.py` runs them inside it. Access to the PyPI index (pyyaml only, GET/read-only) is granted by `pypi_https` in `policy.yaml` — it takes effect at the next sandbox creation.
 
 ## Baked config
 
@@ -40,7 +40,7 @@ See `ADRs/adr-004-failure-mode-tests.md` for what must be tested (and where it l
 
 Both suites follow the same contract: one line per check (`ok   -`/`not ok -`/`skip -`), a final `# N passed, M failed, K skipped` summary, and exit codes 0 (all pass), 1 (failures), 2 (checks skipped).
 
-- `python3 tests/test_configs.py` — offline static validation of the config (strict YAML schema checks run when PyYAML is available; the rest run everywhere).
+- `uv run python tests/test_configs.py` — offline static validation of the repo config; the strict YAML schema checks run unconditionally (PyYAML comes from the uv environment, so no check is silently skipped).
 - `bash tests/run_tests.sh` — drives the real setup scripts with stubbed `docker`/`openshell` (and a failing `ssh-keygen` where needed).
 
 ## References

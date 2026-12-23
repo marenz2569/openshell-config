@@ -13,3 +13,4 @@ id_rsa.*
 
 # Local toolchain output
 /node_modules/
+/.venv/

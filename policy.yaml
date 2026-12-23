@@ -104,3 +104,36 @@ network_policies:
     binaries:
       - path: /usr/bin/curl
       - path: /usr/local/bin/node
+
+  # PyPI access for the uv environment: the required yaml library for the
+  # static python tests (tests/test_configs.py). uv reads the PyPI simple
+  # index on pypi.org (scoped to pyyaml) and downloads the wheel from
+  # files.pythonhosted.org. Read-only, enforced, and only reachable by
+  # /usr/local/bin/uv (the uv binary at the runtime user's PATH). No push,
+  # no other hosts, no other programs.
+  pypi_https:
+    name: pypi-https
+    endpoints:
+      - host: pypi.org
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          - allow:
+              method: GET
+              path: "/simple/pyyaml*"
+          - allow:
+              method: GET
+              path: "/pypi/pyyaml*"
+      - host: files.pythonhosted.org
+        port: 443
+        protocol: rest
+        enforcement: enforce
+        rules:
+          # The wheel URL (hashes/package paths are not knowable without the
+          # lock) — host-scoped to files.pythonhosted.org, GET-only.
+          - allow:
+              method: GET
+              path: "/packages/**"
+    binaries:
+      - path: /usr/local/bin/uv

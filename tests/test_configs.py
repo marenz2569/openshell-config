@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Static validation of the openshell-config repository.
 
-These checks run offline, with no tools beyond the Python 3 stdlib. PyYAML is
-used for the strict YAML schema checks when it is available; those checks are
-then skipped with an explicit note when PyYAML is missing (CI installs it).
+Runs offline through the repo's uv environment (`uv run python
+tests/test_configs.py`), which provides PyYAML. The strict YAML schema checks
+(policy.yaml / provider-rechenknecht.yaml) therefore always run; they fail
+loudly if PyYAML is missing instead of silently skipping.
 
 They exercise the repo's "should go wrong" failure modes: a Dockerfile that
 bakes key material or workspace files, a settings.json pointing at a model
 that does not exist, malformed config, or a policy/provider that cannot be
 parsed.
 
-Usage:  python3 tests/test_configs.py
+Usage:  uv run python tests/test_configs.py
 
 Output contract (shared with tests/run_tests.sh):
   - each check prints one line: `ok   - <check>` / `not ok - <check>`
@@ -206,7 +207,7 @@ for host in GIT_HOSTS:
         fail(f"ssh.config {host} block must set IdentityFile /work/id_rsa")
 
 # policy.yaml must whitelist every SSH-enabled git host at 22/tcp so SSH to
-# the remotes is possible (checked without PyYAML so it runs everywhere).
+# the remotes is possible.
 policy_text = rel("policy.yaml").read_text()
 lines = policy_text.splitlines()
 for host, spec in GIT_HOSTS.items():
@@ -224,228 +225,232 @@ for host, spec in GIT_HOSTS.items():
         fail(f"policy.yaml should whitelist {host}:22/tcp (SSH to {host})")
 
 # --------------------------------------------------------------------------
-# YAML files: strict schema checks when PyYAML is available (CI).
+# YAML files: strict schema checks — PyYAML is required (via the uv environment).
 # --------------------------------------------------------------------------
 try:
     import yaml
 except ImportError:
-    skip("PyYAML not available; strict YAML schema checks skipped (install PyYAML or run in CI)")
-    yaml = None
+    # PyYAML is required for the strict YAML schema checks — they must never
+    # silently skip. Run through the uv environment (`uv sync` first) so the
+    # dependency from pyproject.toml is present.
+    print("not ok - PyYAML is not importable; run this suite inside the uv environment "
+          "(uv sync, then `uv run python tests/test_configs.py`)")
+    sys.exit(1)
 
-if yaml:
-    policy = yaml.safe_load(rel("policy.yaml").read_text())
-    provider_yaml = yaml.safe_load(rel("provider-rechenknecht.yaml").read_text())
+policy = yaml.safe_load(rel("policy.yaml").read_text())
+provider_yaml = yaml.safe_load(rel("provider-rechenknecht.yaml").read_text())
 
-    if policy.get("version") != 1:
-        fail("policy.yaml version should be 1")
+if policy.get("version") != 1:
+    fail("policy.yaml version should be 1")
+else:
+    ok("policy.yaml version is 1")
+
+process = policy.get("process", {})
+if str(process.get("run_as_user")) == "1000" and str(process.get("run_as_group")) == "1000":
+    ok("policy.yaml process runs as user/group 1000")
+else:
+    fail(f"policy.yaml process should run as user/group 1000, got {process!r}")
+
+fs = policy.get("filesystem_policy", {})
+if fs.get("include_workdir") is True:
+    ok("policy.yaml filesystem_policy.include_workdir is true")
+else:
+    fail("policy.yaml filesystem_policy.include_workdir should be true")
+rw = fs.get("read_write", []) or []
+for needed in ("/work", "/tmp"):
+    if needed in rw:
+        ok(f"policy.yaml filesystem_policy.read_write contains {needed}")
     else:
-        ok("policy.yaml version is 1")
+        fail(f"policy.yaml filesystem_policy.read_write should contain {needed}")
 
-    process = policy.get("process", {})
-    if str(process.get("run_as_user")) == "1000" and str(process.get("run_as_group")) == "1000":
-        ok("policy.yaml process runs as user/group 1000")
-    else:
-        fail(f"policy.yaml process should run as user/group 1000, got {process!r}")
+nps = policy.get("network_policies", {})
+if not isinstance(nps, dict) or not nps:
+    fail("policy.yaml network_policies must be a non-empty mapping")
+else:
+    ok(f"policy.yaml network_policies has {len(nps)} policies")
+    def policies_for(host, port):
+        """Return (name, entry) for policies covering host:port, or None."""
+        for name, entry in nps.items():
+            for ep in entry.get("endpoints") or []:
+                if ep.get("host") == host and ep.get("port") == port:
+                    return name, entry
+        return None, None
 
-    fs = policy.get("filesystem_policy", {})
-    if fs.get("include_workdir") is True:
-        ok("policy.yaml filesystem_policy.include_workdir is true")
-    else:
-        fail("policy.yaml filesystem_policy.include_workdir should be true")
-    rw = fs.get("read_write", []) or []
-    for needed in ("/work", "/tmp"):
-        if needed in rw:
-            ok(f"policy.yaml filesystem_policy.read_write contains {needed}")
+    def binaries_of(entry):
+        return sorted(
+            b.get("path") if isinstance(b, dict) else str(b)
+            for b in (entry.get("binaries") or [])
+        )
+
+    def endpoint_of_host(entry, host):
+        return [ep for ep in (entry.get("endpoints") or []) if ep.get("host") == host]
+
+    # Each SSH-enabled git host must have an SSH policy of the unified
+    # shape: port 22 / tcp, ssh+git binaries — identical to every other
+    # host's SSH policy (only name/host differ).
+    ssh_signatures = {}
+    for host, spec in GIT_HOSTS.items():
+        if not spec["ssh"]:
+            continue
+        name, entry = policies_for(host, 22)
+        if not name:
+            fail(f"policy.yaml has no SSH policy for {host}")
+            continue
+        eps = endpoint_of_host(entry, host)
+        ep_fail = []
+        if len(eps) != 1:
+            ep_fail.append(f"expected exactly 1 endpoint for {host}, got {len(eps)}")
         else:
-            fail(f"policy.yaml filesystem_policy.read_write should contain {needed}")
+            ep = eps[0]
+            if ep.get("protocol") != "tcp":
+                ep_fail.append("port 22 policy must use protocol tcp")
+        binaries = binaries_of(entry)
+        for needed in ("/usr/bin/ssh", "/usr/bin/git"):
+            if needed not in binaries:
+                ep_fail.append(f"SSH policy missing binary {needed}")
+        if ep_fail:
+            fail(f"policy.yaml {name} ({host}): {'; '.join(ep_fail)}")
+            continue
+        ssh_signatures[host] = ([eps[0].get("port"), eps[0].get("protocol")], binaries)
+        ok(f"policy.yaml {name} covers {host}:22 (tcp) with ssh+git binaries")
 
-    nps = policy.get("network_policies", {})
-    if not isinstance(nps, dict) or not nps:
-        fail("policy.yaml network_policies must be a non-empty mapping")
-    else:
-        ok(f"policy.yaml network_policies has {len(nps)} policies")
-        def policies_for(host, port):
-            """Return (name, entry) for policies covering host:port, or None."""
-            for name, entry in nps.items():
-                for ep in entry.get("endpoints") or []:
-                    if ep.get("host") == host and ep.get("port") == port:
-                        return name, entry
-            return None, None
-
-        def binaries_of(entry):
-            return sorted(
-                b.get("path") if isinstance(b, dict) else str(b)
-                for b in (entry.get("binaries") or [])
-            )
-
-        def endpoint_of_host(entry, host):
-            return [ep for ep in (entry.get("endpoints") or []) if ep.get("host") == host]
-
-        # Each SSH-enabled git host must have an SSH policy of the unified
-        # shape: port 22 / tcp, ssh+git binaries — identical to every other
-        # host's SSH policy (only name/host differ).
-        ssh_signatures = {}
-        for host, spec in GIT_HOSTS.items():
-            if not spec["ssh"]:
-                continue
-            name, entry = policies_for(host, 22)
-            if not name:
-                fail(f"policy.yaml has no SSH policy for {host}")
-                continue
-            eps = endpoint_of_host(entry, host)
-            ep_fail = []
-            if len(eps) != 1:
-                ep_fail.append(f"expected exactly 1 endpoint for {host}, got {len(eps)}")
-            else:
-                ep = eps[0]
-                if ep.get("protocol") != "tcp":
-                    ep_fail.append("port 22 policy must use protocol tcp")
-            binaries = binaries_of(entry)
-            for needed in ("/usr/bin/ssh", "/usr/bin/git"):
-                if needed not in binaries:
-                    ep_fail.append(f"SSH policy missing binary {needed}")
-            if ep_fail:
-                fail(f"policy.yaml {name} ({host}): {'; '.join(ep_fail)}")
-                continue
-            ssh_signatures[host] = ([eps[0].get("port"), eps[0].get("protocol")], binaries)
-            ok(f"policy.yaml {name} covers {host}:22 (tcp) with ssh+git binaries")
-
-        if ssh_signatures:
-            distinct = set(str(s) for s in ssh_signatures.values())
-            if len(distinct) == 1:
-                ok("policy.yaml SSH policies are structurally identical (only name/host differ)")
-            else:
-                fail("policy.yaml SSH policies must share one shape (the unified skeleton)")
-
-        # HTTPS: read-only Git Smart HTTP (GET info/refs + POST git-upload-pack),
-        # enforced — identical shape for every HTTPS-enabled git host.
-        https_signatures = {}
-        for host, spec in GIT_HOSTS.items():
-            if not spec["https"]:
-                continue
-            name, entry = policies_for(host, 443)
-            if not name:
-                fail(f"policy.yaml has no HTTPS policy for {host}")
-                continue
-            eps = endpoint_of_host(entry, host)
-            ep_fail = []
-            if len(eps) != 1:
-                ep_fail.append(f"expected exactly 1 endpoint for {host}, got {len(eps)}")
-            else:
-                ep = eps[0]
-                if ep.get("protocol") != "rest":
-                    ep_fail.append("HTTPS policy must use protocol rest")
-                if ep.get("enforcement") != "enforce":
-                    ep_fail.append("HTTPS policy must use enforcement enforce")
-                rules = ep.get("rules") or []
-                if not any(r.get("allow", {}).get("method") == "GET" for r in rules):
-                    ep_fail.append("HTTPS policy must allow GET (discovery)")
-                if not any(r.get("allow", {}).get("method") == "POST" for r in rules):
-                    ep_fail.append("HTTPS policy must allow POST (data transfer)")
-                if any("git-receive-pack" in str(r) for r in rules):
-                    ep_fail.append("HTTPS policy must not allow git-receive-pack (pushes go over SSH)")
-            binaries = binaries_of(entry)
-            if binaries != ["/usr/bin/git"]:
-                ep_fail.append(f"HTTPS policy must carry only git binaries, got {binaries}")
-            if ep_fail:
-                fail(f"policy.yaml {name} ({host}): {'; '.join(ep_fail)}")
-                continue
-            https_signatures[host] = (
-                [eps[0].get("port"), eps[0].get("protocol"), eps[0].get("enforcement")],
-                str(eps[0].get("rules")),
-                binaries,
-            )
-            ok(f"policy.yaml {name} covers {host}:443 (rest, enforced, read-only)")
-        if https_signatures:
-            distinct = set(str(s) for s in https_signatures.values())
-            if len(distinct) == 1:
-                ok("policy.yaml HTTPS policies are structurally identical (only name/host differ)")
-            else:
-                fail("policy.yaml HTTPS policies must share one shape (the unified skeleton)")
-
-        # web_https is for non-git hosts only — git hosts must live in their
-        # dedicated policies (and web_https must not re-permit them).
-        web = nps.get("web_https")
-        web_hosts = set()
-        if isinstance(web, dict):
-            for ep in web.get("endpoints") or []:
-                if ep.get("host"):
-                    web_hosts.add(ep["host"])
-        git_hosts_present = web_hosts & set(GIT_HOSTS)
-        if git_hosts_present:
-            fail(f"web_https must not list git hosts (use dedicated policies): {sorted(git_hosts_present)}")
-        elif "web_https" not in nps:
-            fail("policy.yaml has no web_https policy for non-git hosts")
+    if ssh_signatures:
+        distinct = set(str(s) for s in ssh_signatures.values())
+        if len(distinct) == 1:
+            ok("policy.yaml SSH policies are structurally identical (only name/host differ)")
         else:
-            expected = set(NON_GIT_HTTPS_HOSTS)
-            missing = expected - web_hosts
-            extra = web_hosts - expected
-            if not missing and not extra:
-                ok("web_https lists exactly the non-git HTTPS hosts")
-            else:
-                msgs = []
-                if missing: msgs.append(f"missing {sorted(missing)}")
-                if extra: msgs.append(f"unexpected {sorted(extra)}")
-                fail(f"web_https hosts mismatch: {'; '.join(msgs)}")
-        for name, policy_entry in nps.items():
-            entry_fail = []
-            if not policy_entry.get("name"):
-                entry_fail.append("missing name")
-            binaries = policy_entry.get("binaries") or []
-            for b in binaries:
-                # Policy binaries are `- path: /abs/path` dicts; provider binaries
-                # are plain absolute path strings. Accept both.
-                path = b.get("path") if isinstance(b, dict) else b
-                if not path or not str(path).startswith("/"):
-                    entry_fail.append(f"non-absolute binary {b!r}")
-            endpoints = policy_entry.get("endpoints") or []
-            if not endpoints:
-                entry_fail.append("no endpoints")
-            for ep in endpoints:
-                for field in ("host", "port", "protocol"):
-                    if ep.get(field) is None:
-                        entry_fail.append(f"endpoint missing {field}: {ep!r}")
-            if entry_fail:
-                fail(f"network policy {name}: {'; '.join(entry_fail)}")
-            else:
-                ok(f"network policy {name} is well-formed")
+            fail("policy.yaml SSH policies must share one shape (the unified skeleton)")
 
-    if provider_yaml.get("id") != settings.get("defaultProvider"):
-        fail("provider-rechenknecht.yaml id must match settings.json defaultProvider")
-    else:
-        ok("provider yaml id matches settings.json defaultProvider")
+    # HTTPS: read-only Git Smart HTTP (GET info/refs + POST git-upload-pack),
+    # enforced — identical shape for every HTTPS-enabled git host.
+    https_signatures = {}
+    for host, spec in GIT_HOSTS.items():
+        if not spec["https"]:
+            continue
+        name, entry = policies_for(host, 443)
+        if not name:
+            fail(f"policy.yaml has no HTTPS policy for {host}")
+            continue
+        eps = endpoint_of_host(entry, host)
+        ep_fail = []
+        if len(eps) != 1:
+            ep_fail.append(f"expected exactly 1 endpoint for {host}, got {len(eps)}")
+        else:
+            ep = eps[0]
+            if ep.get("protocol") != "rest":
+                ep_fail.append("HTTPS policy must use protocol rest")
+            if ep.get("enforcement") != "enforce":
+                ep_fail.append("HTTPS policy must use enforcement enforce")
+            rules = ep.get("rules") or []
+            if not any(r.get("allow", {}).get("method") == "GET" for r in rules):
+                ep_fail.append("HTTPS policy must allow GET (discovery)")
+            if not any(r.get("allow", {}).get("method") == "POST" for r in rules):
+                ep_fail.append("HTTPS policy must allow POST (data transfer)")
+            if any("git-receive-pack" in str(r) for r in rules):
+                ep_fail.append("HTTPS policy must not allow git-receive-pack (pushes go over SSH)")
+        binaries = binaries_of(entry)
+        if binaries != ["/usr/bin/git"]:
+            ep_fail.append(f"HTTPS policy must carry only git binaries, got {binaries}")
+        if ep_fail:
+            fail(f"policy.yaml {name} ({host}): {'; '.join(ep_fail)}")
+            continue
+        https_signatures[host] = (
+            [eps[0].get("port"), eps[0].get("protocol"), eps[0].get("enforcement")],
+            str(eps[0].get("rules")),
+            binaries,
+        )
+        ok(f"policy.yaml {name} covers {host}:443 (rest, enforced, read-only)")
+    if https_signatures:
+        distinct = set(str(s) for s in https_signatures.values())
+        if len(distinct) == 1:
+            ok("policy.yaml HTTPS policies are structurally identical (only name/host differ)")
+        else:
+            fail("policy.yaml HTTPS policies must share one shape (the unified skeleton)")
 
-    if provider_yaml.get("resource_version") == 4:
-        ok("provider-rechenknecht.yaml resource_version is 4")
+    # web_https is for non-git hosts only — git hosts must live in their
+    # dedicated policies (and web_https must not re-permit them).
+    web = nps.get("web_https")
+    web_hosts = set()
+    if isinstance(web, dict):
+        for ep in web.get("endpoints") or []:
+            if ep.get("host"):
+                web_hosts.add(ep["host"])
+    git_hosts_present = web_hosts & set(GIT_HOSTS)
+    if git_hosts_present:
+        fail(f"web_https must not list git hosts (use dedicated policies): {sorted(git_hosts_present)}")
+    elif "web_https" not in nps:
+        fail("policy.yaml has no web_https policy for non-git hosts")
     else:
-        fail(f"provider-rechenknecht.yaml resource_version should be 4, got {provider_yaml.get('resource_version')!r}")
+        expected = set(NON_GIT_HTTPS_HOSTS)
+        missing = expected - web_hosts
+        extra = web_hosts - expected
+        if not missing and not extra:
+            ok("web_https lists exactly the non-git HTTPS hosts")
+        else:
+            msgs = []
+            if missing: msgs.append(f"missing {sorted(missing)}")
+            if extra: msgs.append(f"unexpected {sorted(extra)}")
+            fail(f"web_https hosts mismatch: {'; '.join(msgs)}")
+    for name, policy_entry in nps.items():
+        entry_fail = []
+        if not policy_entry.get("name"):
+            entry_fail.append("missing name")
+        binaries = policy_entry.get("binaries") or []
+        for b in binaries:
+            # Policy binaries are `- path: /abs/path` dicts; provider binaries
+            # are plain absolute path strings. Accept both.
+            path = b.get("path") if isinstance(b, dict) else b
+            if not path or not str(path).startswith("/"):
+                entry_fail.append(f"non-absolute binary {b!r}")
+        endpoints = policy_entry.get("endpoints") or []
+        if not endpoints:
+            entry_fail.append("no endpoints")
+        for ep in endpoints:
+            for field in ("host", "port", "protocol"):
+                if ep.get(field) is None:
+                    entry_fail.append(f"endpoint missing {field}: {ep!r}")
+        if entry_fail:
+            fail(f"network policy {name}: {'; '.join(entry_fail)}")
+        else:
+            ok(f"network policy {name} is well-formed")
 
-    if provider_yaml.get("display_name"):
-        ok("provider-rechenknecht.yaml has a display_name")
-    else:
-        fail("provider-rechenknecht.yaml should have a display_name")
+if provider_yaml.get("id") != settings.get("defaultProvider"):
+    fail("provider-rechenknecht.yaml id must match settings.json defaultProvider")
+else:
+    ok("provider yaml id matches settings.json defaultProvider")
 
-    creds = provider_yaml.get("credentials") or []
-    env_vars = []
-    for cred in creds:
-        env_vars.extend(cred.get("env_vars", []))
-    if "OPENAI_API_KEY" in env_vars:
-        ok("provider-rechenknecht.yaml credentials reference OPENAI_API_KEY")
-    else:
-        fail(f"provider-rechenknecht.yaml credentials should reference OPENAI_API_KEY (got {env_vars!r})")
+if provider_yaml.get("resource_version") == 4:
+    ok("provider-rechenknecht.yaml resource_version is 4")
+else:
+    fail(f"provider-rechenknecht.yaml resource_version should be 4, got {provider_yaml.get('resource_version')!r}")
 
-    binaries = provider_yaml.get("binaries") or []
-    bad = [b for b in binaries if not str(b).startswith("/")]
-    if bad:
-        fail(f"provider-rechenknecht.yaml has non-absolute binaries: {bad}")
-    else:
-        ok("provider-rechenknecht.yaml binaries are absolute paths")
+if provider_yaml.get("display_name"):
+    ok("provider-rechenknecht.yaml has a display_name")
+else:
+    fail("provider-rechenknecht.yaml should have a display_name")
 
-    endpoints = provider_yaml.get("endpoints") or []
-    if endpoints and endpoints[0].get("host") == "rechenknecht.c3d2.zentralwerk.org":
-        ok("provider-rechenknecht.yaml endpoint is the rechenknecht host")
-    else:
-        fail("provider-rechenknecht.yaml endpoint host should be rechenknecht.c3d2.zentralwerk.org")
+creds = provider_yaml.get("credentials") or []
+env_vars = []
+for cred in creds:
+    env_vars.extend(cred.get("env_vars", []))
+if "OPENAI_API_KEY" in env_vars:
+    ok("provider-rechenknecht.yaml credentials reference OPENAI_API_KEY")
+else:
+    fail(f"provider-rechenknecht.yaml credentials should reference OPENAI_API_KEY (got {env_vars!r})")
+
+binaries = provider_yaml.get("binaries") or []
+bad = [b for b in binaries if not str(b).startswith("/")]
+if bad:
+    fail(f"provider-rechenknecht.yaml has non-absolute binaries: {bad}")
+else:
+    ok("provider-rechenknecht.yaml binaries are absolute paths")
+
+endpoints = provider_yaml.get("endpoints") or []
+if endpoints and endpoints[0].get("host") == "rechenknecht.c3d2.zentralwerk.org":
+    ok("provider-rechenknecht.yaml endpoint is the rechenknecht host")
+else:
+    fail("provider-rechenknecht.yaml endpoint host should be rechenknecht.c3d2.zentralwerk.org")
+
 
 print()
 print(f"# {len(passes)} passed, {len(failures)} failed, {len(skipped)} skipped")
@@ -455,6 +460,6 @@ if failures:
         print(f"#   - {m}")
     sys.exit(1)
 if skipped:
-    print("# note: some PyYAML-dependent checks were skipped (install PyYAML or run in CI)")
+    print("# note: some checks were skipped")
     sys.exit(2)
 sys.exit(0)

@@ -1,0 +1,10 @@
+[project]
+name = "openshell-config"
+version = "0.1.0"
+description = "Runtime image + OpenShell sandbox configuration for the Rechenknecht inference API"
+requires-python = ">=3.13"
+dependencies = ["pyyaml>=6.0"]
+
+[tool.uv]
+# Tests are static repo validation, not a package: do not build anything.
+package = false
