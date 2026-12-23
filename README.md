@@ -38,7 +38,7 @@ Both are baked into the image and picked up on every boot:
 
 See `ADRs/adr-004-failure-mode-tests.md` for what must be tested (and where it lives).
 
-Both suites follow the same contract: one line per check (`ok   -`/`not ok -`/`skip -`), a final `# N passed, M failed, K skipped` summary, and exit codes 0 (all pass), 1 (failures), 2 (checks skipped).
+Both suites follow the same contract: one line per check (`ok   -`/`not ok -`), a final `# N passed, M failed` summary, and exit codes 0 (all pass), 1 (at least one failure).
 
 - `uv run python tests/test_configs.py` — offline static validation of the repo config; the strict YAML schema checks run unconditionally (PyYAML comes from the uv environment, so no check is silently skipped).
 - `bash tests/run_tests.sh` — drives the real setup scripts with stubbed `docker`/`openshell` (and a failing `ssh-keygen` where needed).

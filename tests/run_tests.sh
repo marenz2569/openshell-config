@@ -22,13 +22,9 @@
 # Usage:  bash tests/run_tests.sh
 #
 # Output contract (shared with tests/test_configs.py):
-#   - each check prints one line: `ok   - <check>` / `not ok - <check>`
-#     (`skip - <check>` when a check cannot run),
-#   - the suite ends with `# N passed, M failed, K skipped`,
-#   - exit codes: 0 — every check passed · 1 — at least one check failed ·
-#     2 — some checks could not run (skipped).
-#     Nothing is ever skipped today (no optional dependencies), so in practice
-#     this suite exits 0 or 1.
+#   - each check prints one line: `ok   - <check>` / `not ok - <check>`,
+#   - the suite ends with `# N passed, M failed`,
+#   - exit codes: 0 — every check passed · 1 — at least one check failed.
 
 set -u
 
@@ -44,12 +40,10 @@ export WORKSPACE_ROOT="$TMP/workspace-root"
 
 passes=0
 failures=0
-skipped=0
 failed_labels=()
 
 ok()   { passes=$((passes + 1));   printf 'ok   - %s\n' "$1"; }
 fail() { failures=$((failures + 1)); failed_labels+=("$1"); printf 'not ok - %s\n' "$1"; }
-skip() { skipped=$((skipped + 1));   printf 'skip - %s\n' "$1"; }
 
 # --- assertions ────────────────────────────────────────────────────────────
 
@@ -374,13 +368,9 @@ assert_contains "openshell was called" "$(cat "$LOG_OPENSHELL" 2>/dev/null)" "sa
 # ─────────────────────────────────────────────────────────────────────────────
 
 echo
-echo "# $passes passed, $failures failed, $skipped skipped"
+echo "# $passes passed, $failures failed"
 if [[ "$failures" != "0" ]]; then
     echo "# failures:"
     for m in "${failed_labels[@]}"; do echo "#   - $m"; done
     exit 1
-fi
-if [[ "$skipped" != "0" ]]; then
-    echo "# note: some checks were skipped"
-    exit 2
 fi

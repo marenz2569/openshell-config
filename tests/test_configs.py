@@ -3,8 +3,9 @@
 
 Runs offline through the repo's uv environment (`uv run python
 tests/test_configs.py`), which provides PyYAML. The strict YAML schema checks
-(policy.yaml / provider-rechenknecht.yaml) therefore always run; they fail
-loudly if PyYAML is missing instead of silently skipping.
+(policy.yaml / provider-rechenknecht.yaml) therefore always run; running this
+suite in an environment without PyYAML fails loudly (an uncaught ImportError)
+instead of silently skipping.
 
 They exercise the repo's "should go wrong" failure modes: a Dockerfile that
 bakes key material or workspace files, a settings.json pointing at a model
@@ -14,11 +15,9 @@ parsed.
 Usage:  uv run python tests/test_configs.py
 
 Output contract (shared with tests/run_tests.sh):
-  - each check prints one line: `ok   - <check>` / `not ok - <check>`
-    (`skip - <check>` when a check cannot run),
-  - the suite ends with `# N passed, M failed, K skipped`,
-  - exit codes: 0 — every check passed · 1 — at least one check failed ·
-    2 — some checks could not run (skipped).
+  - each check prints one line: `ok   - <check>` / `not ok - <check>`,
+  - the suite ends with `# N passed, M failed`,
+  - exit codes: 0 — every check passed · 1 — at least one check failed.
 """
 
 import json
@@ -26,10 +25,11 @@ import re
 import sys
 from pathlib import Path
 
+import yaml  # PyYAML comes from the committed uv environment
+
 ROOT = Path(__file__).resolve().parent.parent
 failures = []
 passes = []
-skipped = []
 
 
 def ok(msg):
@@ -40,11 +40,6 @@ def ok(msg):
 def fail(msg):
     failures.append(msg)
     print(f"not ok - {msg}")
-
-
-def skip(msg):
-    skipped.append(msg)
-    print(f"skip - {msg}")
 
 
 def rel(name):
@@ -225,18 +220,8 @@ for host, spec in GIT_HOSTS.items():
         fail(f"policy.yaml should whitelist {host}:22/tcp (SSH to {host})")
 
 # --------------------------------------------------------------------------
-# YAML files: strict schema checks — PyYAML is required (via the uv environment).
+# YAML files: strict schema checks (PyYAML from the uv environment).
 # --------------------------------------------------------------------------
-try:
-    import yaml
-except ImportError:
-    # PyYAML is required for the strict YAML schema checks — they must never
-    # silently skip. Run through the uv environment (`uv sync` first) so the
-    # dependency from pyproject.toml is present.
-    print("not ok - PyYAML is not importable; run this suite inside the uv environment "
-          "(uv sync, then `uv run python tests/test_configs.py`)")
-    sys.exit(1)
-
 policy = yaml.safe_load(rel("policy.yaml").read_text())
 provider_yaml = yaml.safe_load(rel("provider-rechenknecht.yaml").read_text())
 
@@ -453,13 +438,10 @@ else:
 
 
 print()
-print(f"# {len(passes)} passed, {len(failures)} failed, {len(skipped)} skipped")
+print(f"# {len(passes)} passed, {len(failures)} failed")
 if failures:
     print("# failures:")
     for m in failures:
         print(f"#   - {m}")
     sys.exit(1)
-if skipped:
-    print("# note: some checks were skipped")
-    sys.exit(2)
 sys.exit(0)
