@@ -17,6 +17,14 @@ RUN ln -s "$(command -v fdfind)" /usr/local/bin/fd
 
 RUN npm install -g @earendil-works/pi-coding-agent
 
+# uv — fast Python package/project manager. Installed into /usr/local/bin so
+# it is reachable by the pi runtime user (the installer's default dir is
+# $HOME/.local/bin, which would not be on the runtime PATH). With it you can
+# create a new uv project with the yaml library, e.g. `uv init` + `uv add pyyaml`.
+# Fetched at image-build time (needs network on the build machine); latest release.
+ADD https://astral.sh/uv/install.sh /uv-installer.sh
+RUN UV_INSTALL_DIR=/usr/local/bin sh /uv-installer.sh && rm /uv-installer.sh
+
 # node's passwd home must match /home/pi so that OpenSSH resolves ~ to the
 # correct directory (OpenSSH does not honor HOME) and picks up the baked
 # /home/pi/.ssh/config (github.com IdentityFile + accept-new). The image

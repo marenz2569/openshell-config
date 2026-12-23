@@ -61,5 +61,6 @@ jobs:
             node --version
             git --version
             ssh -V
+            uv --version
             echo "image smoke test passed"
           '

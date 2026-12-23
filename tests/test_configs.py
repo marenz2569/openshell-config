@@ -148,6 +148,18 @@ if "USER 1000" in dockerfile:
 else:
     fail("Dockerfile must set a non-root user (USER 1000:1000)")
 
+# uv is installed at build time (not a COPY source — fetched from the installer).
+# The runtime PATH includes /usr/local/bin, so uv must be installed there (not
+# into the default root-only dir) to be reachable by the pi runtime user.
+if "astral.sh/uv/install.sh" in dockerfile:
+    ok("Dockerfile installs the uv installer")
+else:
+    fail("Dockerfile should install the uv installer (astral.sh/uv/install.sh)")
+if "UV_INSTALL_DIR=/usr/local/bin" in dockerfile:
+    ok("Dockerfile installs uv into /usr/local/bin (runtime PATH)")
+else:
+    fail("Dockerfile should install uv into /usr/local/bin (runtime PATH)")
+
 gitignore = rel(".gitignore").read_text()
 for pattern in (".ssh/", "id_rsa", "*.pem", "*.key"):
     if pattern in gitignore:

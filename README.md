@@ -15,6 +15,10 @@ Runtime image + OpenShell sandbox configuration for the Rechenknecht inference A
 2. Register the printed public key on every remote you push to (e.g. GitHub: https://github.com/settings/keys; elbforge.org: user settings → SSH/keys, or a deploy key on `ChaosVibeCoders/rechenknecht.nix`; gitea.c3d2.de: user settings → SSH/keys, or a deploy key on the repo) — the one human step.
 3. Push from `/work`: `ssh git@github.com 'git push origin master'` — no `-i` needed.
 
+## Runtime tools
+
+- `uv` — installed at image-build time (latest release, `/usr/local/bin`). Create a new uv project with the yaml library, e.g. `uv init` + `uv add pyyaml` in `/work`.
+
 ## Baked config
 
 Both are baked into the image and picked up on every boot:
