@@ -219,6 +219,26 @@ for host, spec in GIT_HOSTS.items():
     else:
         fail(f"policy.yaml should whitelist {host}:22/tcp (SSH to {host})")
 
+# rechenknecht is the inference server: SSH as user marenz over the workspace
+# key on the private LAN address — not a git host, so no git binary and no
+# HTTPS policy.
+rechenknecht_block = re.search(r"^Host rechenknecht\b.*?(?=^Host\b|\Z)", ssh_text, re.S | re.M)
+rechenknecht_block = rechenknecht_block.group(0) if rechenknecht_block else ""
+if all(s in rechenknecht_block for s in ("HostName 172.22.99.215", "User marenz", "IdentityFile /work/id_rsa")):
+    ok("ssh.config rechenknecht block sets HostName/User/IdentityFile")
+else:
+    fail("ssh.config rechenknecht block must set HostName 172.22.99.215, User marenz and IdentityFile /work/id_rsa")
+whitelisted_rechenknecht = any(
+    re.match(r"^\s*-\s*host:\s*172\.22\.99\.215\s*$", line)
+    and "port: 22" in "\n".join(lines[i : i + 4])
+    and "protocol: tcp" in "\n".join(lines[i : i + 4])
+    for i, line in enumerate(lines)
+)
+if whitelisted_rechenknecht:
+    ok("policy.yaml whitelists 172.22.99.215:22 (tcp) for SSH")
+else:
+    fail("policy.yaml should whitelist 172.22.99.215:22/tcp (SSH to rechenknecht)")
+
 # --------------------------------------------------------------------------
 # YAML files: strict schema checks (PyYAML from the uv environment).
 # --------------------------------------------------------------------------

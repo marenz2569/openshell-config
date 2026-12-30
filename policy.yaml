@@ -91,6 +91,16 @@ network_policies:
         rules: *git_https_rules
     binaries: *git_binaries
 
+  rechenknecht_ssh:
+    name: rechenknecht-ssh
+    endpoints:
+      - host: 172.22.99.215
+        port: 22
+        protocol: tcp
+    binaries:
+      - path: /usr/bin/ssh
+      - path: /usr/bin/ssh-keyscan
+
   web_https:
     name: web-https
     endpoints:
