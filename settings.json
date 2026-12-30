@@ -1,4 +1,4 @@
 {
   "defaultProvider": "rechenknecht",
-  "defaultModel": "Dory2.0-4B-Q4_K_M"
+  "defaultModel": "Dory2.0-4B-BF16"
 }

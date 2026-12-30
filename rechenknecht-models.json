@@ -21,23 +21,13 @@
           "maxTokens": 8192
         },
         {
-          "id": "Dory2.0-4B-Q4_K_M",
-          "name": "Dory2.0-4B-Q4_K_M",
+          "id": "Dory2.0-4B-BF16",
+          "name": "Dory2.0-4B-BF16",
           "reasoning": true,
           "input": [
             "text"
           ],
-          "contextWindow": 65536,
-          "maxTokens": 8192
-        },
-        {
-          "id": "Dory2.0-4B-Q8_0",
-          "name": "Dory2.0-4B-Q8_0",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "contextWindow": 65536,
+          "contextWindow": 32768,
           "maxTokens": 8192
         },
         {

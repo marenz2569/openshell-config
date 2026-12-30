@@ -26,7 +26,7 @@ Both are baked into the image and picked up on every boot:
 - `ssh.config` (`/home/pi/.ssh/config`) — github.com, elbforge.org and gitea.c3d2.de → `/work/id_rsa`, `IdentitiesOnly yes`, `StrictHostKeyChecking accept-new` (first connect is trust-on-first-use; no `known_hosts` is baked). elbforge.org hosts the rechenknecht.nix git repo; gitea.c3d2.de hosts git repositories. Both are SSH-first remotes: `github_ssh` / `elbforge_ssh` / `gitea_ssh` in `policy.yaml` allow SSH (port 22/tcp) with the ssh+git binaries, applied at the next sandbox creation, not retroactively.
 - `policy.yaml` — one policy per git host, same shape everywhere (shared YAML anchors for the common blocks): one SSH policy (port 22/tcp, ssh + ssh-keyscan + git binaries) per host, and one enforced read-only HTTPS policy (port 443/rest, Git Smart HTTP GET `info/refs*` + POST `git-upload-pack`, pushes disabled, git binary only) per host with HTTPS repo access — github.com and gitea.c3d2.de. elbforge.org is SSH-only. `web_https` is scoped to non-git hosts (google.com, api.github.com) — no git host is allowed through it. Reads are allowed over HTTPS; pushes go over SSH.
 - `git.config` (`/home/pi/.gitconfig`) — `pi <pi@marenz.ee>`.
-- `settings.json` — `defaultProvider: rechenknecht`, `defaultModel: Dory2.0-4B-Q4_K_M`.
+- `settings.json` — `defaultProvider: rechenknecht`, `defaultModel: Dory2.0-4B-BF16`.
 - `APPEND_SYSTEM.md` — baked as `/home/pi/.pi/agent/APPEND_SYSTEM.md`, appending to pi's default prompt.
 
 ## Rebuild / delete
