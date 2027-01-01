@@ -27,7 +27,7 @@
           "input": [
             "text"
           ],
-          "contextWindow": 102400,
+          "contextWindow": 100000,
           "maxTokens": 8192
         },
         {
